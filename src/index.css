@@ -19,7 +19,12 @@ body {
     "PingFang SC",
     "Hiragino Sans GB",
     "Noto Sans SC",
-    "Microsoft YaHei",
+    "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP",
+    "Apple SD Gothic Neo",
+    "Noto Sans KR",
+    "Segoe UI",
+    "Roboto",
     system-ui,
     sans-serif;
   -webkit-tap-highlight-color: transparent;
@@ -32,11 +37,18 @@ a {
   touch-action: manipulation;
 }
 
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid #e8a317;
+  outline-offset: 2px;
+}
+
 html {
   touch-action: manipulation;
 }
 
 .safe-pad {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter } from "react-router-dom";
 import App from "../../App.tsx";
+import { I18nProvider } from "../../i18n/I18nProvider.tsx";
 import { registerPwa } from "../../lib/pwa.ts";
 
 export default function CatchAllPage() {
@@ -16,8 +17,10 @@ export default function CatchAllPage() {
   if (!ready) return null;
 
   return (
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <I18nProvider>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </I18nProvider>
   );
 }

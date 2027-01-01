@@ -1,4 +1,6 @@
 import type { PlayerPublic } from "@shared/types";
+import { joinNames } from "../i18n/format.ts";
+import { useI18n } from "../i18n/I18nProvider.tsx";
 
 export default function OfflineBanner({
   players,
@@ -7,17 +9,14 @@ export default function OfflineBanner({
   players: PlayerPublic[];
   reconnecting?: boolean;
 }) {
+  const { locale, t } = useI18n();
   const gone = players.filter((p) => !p.connected);
   if (!reconnecting && gone.length === 0) return null;
 
   return (
-    <div className="rounded-2xl border border-tavern-amber/40 bg-tavern-amber/10 px-4 py-3 text-sm leading-6 text-tavern-foam/85">
-      {reconnecting ? <p>信号不稳，正在重连。你的座位还留着。</p> : null}
-      {gone.length > 0 ? (
-        <p>
-          {gone.map((p) => p.nickname).join("、")} 掉线了，座位还占着。回来点「回到桌上」或刷新即可。
-        </p>
-      ) : null}
+    <div className="rounded-2xl border border-tavern-amber/40 bg-tavern-amber/10 px-4 py-3 text-sm leading-6 text-tavern-foam/90">
+      {reconnecting ? <p>{t("offline.reconnecting")}</p> : null}
+      {gone.length > 0 ? <p>{t("offline.gone", { names: joinNames(gone.map((p) => p.nickname), locale) })}</p> : null}
     </div>
   );
 }

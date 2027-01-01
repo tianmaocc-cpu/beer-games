@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import type { MinesCellPublic, MinesGamePublic, PlayerPublic } from "@shared/types";
 import DrinkPanel from "../components/DrinkPanel.tsx";
+import ErrorBanner from "../components/ErrorBanner.tsx";
 import HostEndGame from "../components/HostEndGame.tsx";
 import PrimaryButton from "../components/PrimaryButton.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
+import { useI18n } from "../i18n/I18nProvider.tsx";
 import { useRoom } from "./RoomSession.tsx";
 
 const ADJ_COLOR = [
@@ -19,20 +21,16 @@ const ADJ_COLOR = [
   "text-tavern-foam/70",
 ];
 
-function nameOf(players: PlayerPublic[], seatId: string): string {
-  return players.find((p) => p.seatId === seatId)?.nickname ?? "有人";
-}
-
-function cellLabel(cell: MinesCellPublic): string {
-  if (cell.state === "hidden") return "";
-  if (cell.state === "mine") return "雷";
-  return cell.adj > 0 ? String(cell.adj) : "";
+function nameOf(players: PlayerPublic[], seatId: string, fallback: string): string {
+  return players.find((p) => p.seatId === seatId)?.nickname ?? fallback;
 }
 
 export default function MinesPlayPage() {
+  const { t } = useI18n();
   const { room, seatId, isHost, send, error } = useRoom();
   const game = room.game?.kind === "mines" ? room.game : null;
   const [selected, setSelected] = useState<number | null>(null);
+  const someone = t("play.someone");
 
   useEffect(() => {
     setSelected(null);
@@ -41,7 +39,7 @@ export default function MinesPlayPage() {
   if (!game) {
     return (
       <Shell>
-        <p className="py-24 text-center text-tavern-foam/70">正在同步这一局…</p>
+        <p className="py-24 text-center text-tavern-foam/80">{t("session.syncing")}</p>
       </Shell>
     );
   }
@@ -51,57 +49,55 @@ export default function MinesPlayPage() {
   const myPending = allPending.filter((d) => d.seatId === seatId);
   const openCount = game.cells.filter((c) => c.state !== "hidden").length;
   const safeTotal = game.width * game.height - game.mineCount;
+  const turnName = nameOf(room.players, game.currentSeatId, someone);
 
   return (
     <Shell>
-      <header className="flex items-baseline justify-between">
+      <header className="flex items-baseline justify-between gap-3">
         <div>
-          <p className="text-xs tracking-[0.25em] text-tavern-gold">局内</p>
-          <h1 className="text-2xl font-bold">挖雷喝酒</h1>
+          <p className="text-xs tracking-[0.25em] text-tavern-gold">{t("play.kicker")}</p>
+          <h1 className="text-2xl font-bold">{t("mines.title")}</h1>
         </div>
-        <p className="text-sm text-tavern-foam/70">
-          {game.width}×{game.height} · {game.mineCount} 雷
-        </p>
+        <p className="text-sm text-tavern-foam/75">{t("mines.size", { w: game.width, h: game.height, n: game.mineCount })}</p>
       </header>
 
-      <p className="mt-3 text-sm leading-6 text-tavern-foam/70">
-        轮流点一格。踩雷喝一口，不淘汰。先点选中再揭开，避免手滑。不想喝就过。
-      </p>
+      <p className="mt-3 text-sm leading-6 text-tavern-foam/80">{t("mines.hint")}</p>
 
       <p className="mt-3 text-center text-sm text-tavern-gold">
         {game.stage === "boardClear"
-          ? "安全格都开了"
-          : `轮到 ${nameOf(room.players, game.currentSeatId)}${myTurn ? "（你）" : ""}`}
+          ? t("mines.clear")
+          : `${t("mines.turn", { name: turnName })}${myTurn ? t("players.youMark") : ""}`}
       </p>
-      <p className="mt-1 text-center text-xs text-tavern-foam/55">
-        已揭 {openCount} · 安全格 {safeTotal}
+      <p className="mt-1 text-center text-xs text-tavern-foam/65">
+        {t("mines.opened", { open: openCount, safe: safeTotal })}
       </p>
 
       <Board
         game={game}
         selected={selected}
         myTurn={myTurn}
+        mineLabel={t("mines.mine")}
         onSelect={setSelected}
       />
 
       {myTurn && selected !== null ? (
         <div className="mt-4">
-          <PrimaryButton onClick={() => send({ type: "revealCell", index: selected })}>揭开这格</PrimaryButton>
+          <PrimaryButton onClick={() => send({ type: "revealCell", index: selected })}>{t("mines.reveal")}</PrimaryButton>
         </div>
       ) : null}
 
       {myTurn && selected === null ? (
-        <p className="mt-4 text-center text-sm text-tavern-foam/60">先点一格，再揭开。</p>
+        <p className="mt-4 text-center text-sm text-tavern-foam/70">{t("mines.pickFirst")}</p>
       ) : null}
 
-      <ul className="mt-4 space-y-1 text-sm text-tavern-foam/70">
+      <ul className="mt-4 space-y-1 text-sm text-tavern-foam/80">
         {game.hits.map((h) => (
           <li key={h.seatId} className="flex justify-between">
             <span>
-              {nameOf(room.players, h.seatId)}
-              {h.seatId === seatId ? " · 你" : ""}
+              {nameOf(room.players, h.seatId, someone)}
+              {h.seatId === seatId ? t("play.youDot") : ""}
             </span>
-            <span>踩雷 {h.count}</span>
+            <span>{t("mines.hit", { n: h.count })}</span>
           </li>
         ))}
       </ul>
@@ -115,7 +111,7 @@ export default function MinesPlayPage() {
 
       {isHost ? <HostEndGame onEnd={() => send({ type: "endGame" })} /> : null}
 
-      {error ? <p className="mt-3 text-sm text-tavern-amber">{error}</p> : null}
+      <ErrorBanner error={error} />
       <div className="mt-auto pt-8">
         <SafetyNote compact />
       </div>
@@ -127,11 +123,13 @@ function Board({
   game,
   selected,
   myTurn,
+  mineLabel,
   onSelect,
 }: {
   game: MinesGamePublic;
   selected: number | null;
   myTurn: boolean;
+  mineLabel: string;
   onSelect: (index: number) => void;
 }) {
   return (
@@ -150,12 +148,18 @@ function Board({
             onClick={() => onSelect(index)}
             className={`flex aspect-square min-h-11 items-center justify-center rounded-lg text-base font-bold ${cellClass(cell, selected === index, last)}`}
           >
-            {cellLabel(cell)}
+            {cellLabel(cell, mineLabel)}
           </button>
         );
       })}
     </div>
   );
+}
+
+function cellLabel(cell: MinesCellPublic, mineLabel: string): string {
+  if (cell.state === "hidden") return "";
+  if (cell.state === "mine") return mineLabel;
+  return cell.adj > 0 ? String(cell.adj) : "";
 }
 
 function cellClass(cell: MinesCellPublic, selected: boolean, last: boolean): string {

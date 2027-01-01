@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../i18n/I18nProvider.tsx";
 
 interface InstallEvent extends Event {
   prompt: () => Promise<void>;
@@ -17,6 +18,7 @@ function isIos(): boolean {
 }
 
 export default function InstallHint() {
+  const { t } = useI18n();
   const [event, setEvent] = useState<InstallEvent | null>(null);
   const [standalone, setStandalone] = useState(false);
   const [ios, setIos] = useState(false);
@@ -33,7 +35,7 @@ export default function InstallHint() {
   }, []);
 
   if (standalone) {
-    return <p className="text-center text-xs text-tavern-foam/45">已加到主屏幕，开桌更快。</p>;
+    return <p className="text-center text-xs text-tavern-foam/60">{t("install.standalone")}</p>;
   }
 
   if (event) {
@@ -46,20 +48,14 @@ export default function InstallHint() {
           setEvent(null);
         }}
       >
-        加到主屏幕
+        {t("install.add")}
       </button>
     );
   }
 
   if (ios) {
-    return (
-      <p className="text-center text-xs leading-5 text-tavern-foam/50">
-        iPhone：点底部分享，再选「添加到主屏幕」。
-      </p>
-    );
+    return <p className="text-center text-xs leading-5 text-tavern-foam/65">{t("install.ios")}</p>;
   }
 
-  return (
-    <p className="text-center text-xs leading-5 text-tavern-foam/50">浏览器菜单里可以「添加到主屏幕」，酒局不用装 App。</p>
-  );
+  return <p className="text-center text-xs leading-5 text-tavern-foam/65">{t("install.other")}</p>;
 }
