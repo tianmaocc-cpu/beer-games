@@ -1,0 +1,25 @@
+export class AppError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "AppError";
+  }
+}
+
+export const Errors = {
+  roomNotFound: () => new AppError("ROOM_NOT_FOUND", "找不到这个房间，暗号对了吗？"),
+  roomFull: () => new AppError("ROOM_FULL", "这桌满了，换一桌或喊房主开新房。"),
+  gameInProgress: () => new AppError("GAME_IN_PROGRESS", "已经开局了，这局打完再进。"),
+  invalidNickname: (message: string) => new AppError("INVALID_NICKNAME", message),
+  invalidToken: () => new AppError("INVALID_TOKEN", "座位对不上，重新用暗号进房吧。"),
+  invalidCode: () => new AppError("INVALID_CODE", "暗号是 4 位，别带进 0、O、1、I。"),
+  notHost: () => new AppError("NOT_HOST", "这个只有房主能改。"),
+  needMorePlayers: (n: number) =>
+    new AppError("NEED_MORE_PLAYERS", `至少 ${n} 人才能开局，再拉一个进来。`),
+  invalidDiceCount: () => new AppError("INVALID_DICE_COUNT", "骰子颗数只能是 1 到 5。"),
+  invalidGame: () => new AppError("INVALID_GAME", "没有这个游戏。"),
+  notInLobby: () => new AppError("NOT_IN_LOBBY", "现在不在大厅，开不了这步。"),
+  notPlaying: () => new AppError("NOT_PLAYING", "现在没在玩，回大厅看看。"),
+};

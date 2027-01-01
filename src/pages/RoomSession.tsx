@@ -1,0 +1,94 @@
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import type { ClientMessage, RoomPublic } from "@shared/types";
+import { connectRoomSocket } from "../lib/room-socket.ts";
+import { clearSeat } from "../lib/seat.ts";
+import Shell from "../components/Shell.tsx";
+
+interface RoomContextValue {
+  room: RoomPublic;
+  seatId: string | null;
+  isHost: boolean;
+  send: (msg: ClientMessage) => void;
+  error: string | null;
+}
+
+const RoomContext = createContext<RoomContextValue | null>(null);
+
+export function useRoom(): RoomContextValue {
+  const ctx = useContext(RoomContext);
+  if (!ctx) throw new Error("useRoom outside session");
+  return ctx;
+}
+
+export default function RoomSession({
+  code,
+  seatToken,
+  onExpired,
+}: {
+  code: string;
+  seatToken: string;
+  onExpired: () => void;
+}) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [room, setRoom] = useState<RoomPublic | null>(null);
+  const [seatId, setSeatId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const sendRef = useRef<(msg: ClientMessage) => void>(() => undefined);
+  const expiredRef = useRef(onExpired);
+  expiredRef.current = onExpired;
+
+  useEffect(() => {
+    const socket = connectRoomSocket(code, seatToken, (msg) => {
+      if (msg.type === "welcome") setSeatId(msg.seatId);
+      if (msg.type === "snapshot") setRoom(msg.room);
+      if (msg.type === "error") {
+        setError(msg.message);
+        if (msg.code === "INVALID_TOKEN" || msg.code === "ROOM_NOT_FOUND") {
+          clearSeat(code);
+          expiredRef.current();
+        }
+      }
+    });
+    sendRef.current = socket.send;
+    return () => socket.close();
+  }, [code, seatToken]);
+
+  useEffect(() => {
+    if (!room) return;
+    const inPlay = location.pathname.endsWith("/play");
+    if (room.phase === "playing" && !inPlay) {
+      navigate(`/r/${room.code}/play`, { replace: true });
+    }
+    if (room.phase !== "playing" && inPlay) {
+      navigate(`/r/${room.code}`, { replace: true });
+    }
+  }, [room, location.pathname, navigate]);
+
+  const value = useMemo<RoomContextValue | null>(() => {
+    if (!room) return null;
+    const self = room.players.find((p) => p.seatId === seatId);
+    return {
+      room,
+      seatId,
+      isHost: Boolean(self?.isHost),
+      send: (msg) => sendRef.current(msg),
+      error,
+    };
+  }, [room, seatId, error]);
+
+  if (!value) {
+    return (
+      <Shell>
+        <p className="py-24 text-center text-tavern-foam/70">正在连上这桌…</p>
+      </Shell>
+    );
+  }
+
+  return (
+    <RoomContext.Provider value={value}>
+      <Outlet />
+    </RoomContext.Provider>
+  );
+}
