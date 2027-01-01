@@ -1,12 +1,12 @@
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { isValidRoomCode, normalizeRoomCode } from "@shared/code";
+import { formatRoomCode, isValidRoomCode, normalizeRoomCode } from "@shared/code";
 import { nicknameError, normalizeNickname } from "@shared/nickname";
 import PrimaryButton from "../components/PrimaryButton.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
-import { createRoom, joinRoom } from "../lib/api.ts";
-import { loadNickname, saveSeat } from "../lib/seat.ts";
+import { createRoom, joinOrResume } from "../lib/api.ts";
+import { loadLastRoomCode, loadNickname, loadSeat, saveSeat } from "../lib/seat.ts";
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -14,6 +14,8 @@ export default function HomePage() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const lastCode = normalizeRoomCode(loadLastRoomCode());
+  const lastSeat = isValidRoomCode(lastCode) ? loadSeat(lastCode) : null;
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -52,8 +54,7 @@ export default function HomePage() {
     setBusy("join");
     setError(null);
     try {
-      const grant = await joinRoom(normalized, name);
-      saveSeat(grant.code, { seatToken: grant.seatToken, nickname: name });
+      const grant = await joinOrResume(normalized, name);
       navigate(`/r/${grant.code}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加入失败");
@@ -88,6 +89,17 @@ export default function HomePage() {
           {busy === "create" ? "开房中…" : "创建房间"}
         </PrimaryButton>
       </form>
+
+      {lastSeat ? (
+        <button
+          type="button"
+          className="mt-3 min-h-12 w-full rounded-2xl border border-tavern-gold/40 px-4 text-sm text-tavern-gold"
+          onClick={() => navigate(`/r/${lastCode}`)}
+        >
+          回到桌上 {formatRoomCode(lastCode)}
+          {lastSeat.nickname ? ` · ${lastSeat.nickname}` : ""}
+        </button>
+      ) : null}
 
       <div className="my-6 flex items-center gap-3 text-xs text-tavern-foam/45">
         <span className="h-px flex-1 bg-tavern-foam/15" />

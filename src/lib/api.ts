@@ -1,9 +1,20 @@
 import type { ErrorResponse, SeatResponse } from "@shared/types";
+import { clearSeat, loadSeat, saveSeat } from "./seat.ts";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
 async function readJson<T>(res: Response): Promise<T> {
   const data = (await res.json()) as T | ErrorResponse;
   if (data && typeof data === "object" && "ok" in data && data.ok === false) {
-    throw new Error(data.message);
+    throw new ApiError(data.error, data.message);
   }
   return data as T;
 }
@@ -28,6 +39,25 @@ export async function joinRoom(
     body: JSON.stringify({ code, nickname, seatToken }),
   });
   return readJson<SeatResponse>(res);
+}
+
+/** 有本地座位令牌就认回原座；没有才当新人。 */
+export async function joinOrResume(code: string, nickname: string): Promise<SeatResponse> {
+  const saved = loadSeat(code);
+  try {
+    const grant = await joinRoom(code, nickname, saved?.seatToken);
+    saveSeat(grant.code, { seatToken: grant.seatToken, nickname });
+    return grant;
+  } catch (err) {
+    if (
+      saved &&
+      err instanceof ApiError &&
+      (err.code === "INVALID_TOKEN" || err.code === "ROOM_NOT_FOUND")
+    ) {
+      clearSeat(code);
+    }
+    throw err;
+  }
 }
 
 export function roomUrl(code: string, origin = window.location.origin): string {

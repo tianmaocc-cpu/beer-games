@@ -109,6 +109,7 @@ export class RoomManager {
         if (nextName && isValidNickname(nextName)) existing.nickname = nextName;
         return { code, seatId: existing.seatId, seatToken: existing.seatToken };
       }
+      if (room.phase !== "lobby") throw Errors.invalidToken();
     }
 
     if (room.phase !== "lobby") throw Errors.gameInProgress();

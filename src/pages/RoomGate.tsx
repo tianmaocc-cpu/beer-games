@@ -1,12 +1,12 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { isValidRoomCode, normalizeRoomCode } from "@shared/code";
 import { nicknameError, normalizeNickname } from "@shared/nickname";
 import PrimaryButton from "../components/PrimaryButton.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
-import { joinRoom } from "../lib/api.ts";
-import { loadNickname, loadSeat, saveSeat } from "../lib/seat.ts";
+import { joinOrResume } from "../lib/api.ts";
+import { loadNickname, loadSeat } from "../lib/seat.ts";
 import RoomSession from "./RoomSession.tsx";
 
 export default function RoomGate() {
@@ -17,6 +17,12 @@ export default function RoomGate() {
   const [nickname, setNickname] = useState(saved?.nickname || loadNickname());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next = loadSeat(code);
+    setJoinedToken(next?.seatToken ?? null);
+    if (next?.nickname) setNickname(next.nickname);
+  }, [code]);
 
   if (!isValidRoomCode(code)) {
     return (
@@ -41,8 +47,7 @@ export default function RoomGate() {
     setBusy(true);
     setError(null);
     try {
-      const grant = await joinRoom(code, name);
-      saveSeat(grant.code, { seatToken: grant.seatToken, nickname: name });
+      const grant = await joinOrResume(code, name);
       setJoinedToken(grant.seatToken);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加入失败");
@@ -82,6 +87,7 @@ export default function RoomGate() {
 
   return (
     <RoomSession
+      key={code}
       code={code}
       seatToken={joinedToken}
       onExpired={() => {

@@ -40,6 +40,27 @@ describe("RoomManager", () => {
     expect(mgr.peek(host.code)?.players[0]?.nickname).toBe("二号改名");
   });
 
+  it("keeps the original seat after disconnect when the same token comes back", () => {
+    const mgr = new RoomManager();
+    const host = mgr.createRoom("房主");
+    const guest = mgr.joinRoom(host.code, "客人");
+    mgr.connect(host.code, guest.seatToken, collect().send);
+    mgr.disconnect(host.code, guest.seatId);
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    const again = mgr.joinRoom(host.code, "客人", guest.seatToken);
+    expect(again.seatId).toBe(guest.seatId);
+    expect(mgr.peek(host.code)?.players).toHaveLength(2);
+  });
+
+  it("does not mint a second seat when a leftover token no longer matches an in-progress room", () => {
+    const mgr = new RoomManager();
+    const host = mgr.createRoom("房主");
+    mgr.joinRoom(host.code, "客人");
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    expect(() => mgr.joinRoom(host.code, "黄牛", "not-a-real-token")).toThrow(AppError);
+    expect(mgr.peek(host.code)?.players).toHaveLength(2);
+  });
+
   it("rejects a third party when the table is full", () => {
     const mgr = new RoomManager();
     const host = mgr.createRoom("P1");
