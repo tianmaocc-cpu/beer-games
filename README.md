@@ -10,6 +10,6 @@ npm test
 npm run dev
 ```
 
-浏览器打开 http://127.0.0.1:5173 。前端走 Vite，房间服务在 `8787`（WebSocket + 内存房间）。
+浏览器打开 http://127.0.0.1:3000 。房间状态在本地用 PGlite，线上发布后用 Postgres。
 
-生产构建：`npm run build && npm start`（同一端口同时提供静态页和实时服务）。
+生产构建：`npm run build && npm start`。

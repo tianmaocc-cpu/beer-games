@@ -1,6 +1,8 @@
 node_modules
 dist
 dist-server
+.next
+.pglite
 .DS_Store
 *.local
 .env

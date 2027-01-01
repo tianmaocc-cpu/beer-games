@@ -241,6 +241,34 @@ describe("RoomManager", () => {
     );
   });
 
+  it("roundtrips a mines board through export and hydrate", () => {
+    const mgr = new RoomManager(Date.now, ROOM_IDLE_MS, HOST_TRANSFER_MS, () => 0);
+    const host = mgr.createRoom("房主");
+    mgr.joinRoom(host.code, "客人");
+    mgr.handle(host.code, host.seatId, { type: "selectGame", gameId: "mines" });
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    mgr.handle(host.code, host.seatId, { type: "revealCell", index: 0 });
+    const rec = mgr.exportRoom(host.code);
+    expect(rec?.mines).toBeTruthy();
+    const guest = rec?.players.find((p) => p.nickname === "客人");
+    expect(guest).toBeTruthy();
+    const mgr2 = RoomManager.hydrate(rec!, Date.now, ROOM_IDLE_MS, HOST_TRANSFER_MS, () => 0);
+    mgr2.handle(host.code, guest!.seatId, { type: "revealCell", index: 1 });
+    const hit = mgr2.peek(host.code)?.game;
+    expect(hit && hit.kind === "mines" && hit.cells[1]?.state).toBe("mine");
+  });
+
+  it("marks a seat disconnected after the poll heartbeat goes stale", () => {
+    let now = 1_000;
+    const mgr = new RoomManager(() => now);
+    const host = mgr.createRoom("房主");
+    mgr.heartbeat(host.code, host.seatId);
+    expect(mgr.peek(host.code)?.players[0]?.connected).toBe(true);
+    now += 8_001;
+    mgr.tick();
+    expect(mgr.peek(host.code)?.players[0]?.connected).toBe(false);
+  });
+
   it("transfers host after the host has been gone long enough", () => {
     let now = 1_000;
     const mgr = new RoomManager(() => now);

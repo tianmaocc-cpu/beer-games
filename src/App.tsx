@@ -1,9 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import HomePage from "./pages/HomePage.tsx";
-import RoomGate from "./pages/RoomGate.tsx";
-import LobbyPage from "./pages/LobbyPage.tsx";
-import PlayPage from "./pages/PlayPage.tsx";
-import ResultPage from "./pages/ResultPage.tsx";
+import HomePage from "./screens/HomePage.tsx";
+import RoomGate from "./screens/RoomGate.tsx";
+import LobbyPage from "./screens/LobbyPage.tsx";
+import PlayPage from "./screens/PlayPage.tsx";
+import ResultPage from "./screens/ResultPage.tsx";
 
 export default function App() {
   return (

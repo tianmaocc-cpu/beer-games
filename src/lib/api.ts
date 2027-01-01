@@ -63,9 +63,3 @@ export async function joinOrResume(code: string, nickname: string): Promise<Seat
 export function roomUrl(code: string, origin = window.location.origin): string {
   return `${origin}/r/${code}`;
 }
-
-export function wsUrl(code: string, seatToken: string): string {
-  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const params = new URLSearchParams({ code, seatToken });
-  return `${proto}//${window.location.host}/ws?${params.toString()}`;
-}
