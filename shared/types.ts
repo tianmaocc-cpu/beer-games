@@ -15,7 +15,9 @@ export type DrinkReason =
   | "spades"
   | "ace"
   | "lose"
-  | "wrongGuess";
+  | "wrongGuess"
+  | "mine"
+  | "mostMines";
 export type DrinkStatus = "pending" | "taken" | "passed";
 export type DiceStage = "ready" | "rolled" | "waitingNext";
 export type CardsStage = "awaitDraw" | "revealed" | "awaitAce" | "awaitAssign" | "finished";
@@ -138,6 +140,33 @@ export interface TasksGamePublic {
   drinks: DrinkEvent[];
 }
 
+export type MinesCellPublic =
+  | { state: "hidden" }
+  | { state: "open"; adj: number }
+  | { state: "mine" };
+
+export type MinesStage = "play" | "boardClear";
+
+export interface MinesLastReveal {
+  index: number;
+  seatId: string;
+  hit: boolean;
+}
+
+export interface MinesGamePublic {
+  kind: "mines";
+  width: number;
+  height: number;
+  mineCount: number;
+  cells: MinesCellPublic[];
+  currentSeatId: string;
+  turnOrder: string[];
+  hits: { seatId: string; count: number }[];
+  drinks: DrinkEvent[];
+  stage: MinesStage;
+  lastReveal: MinesLastReveal | null;
+}
+
 export type GamePublic =
   | DiceGamePublic
   | CardsGamePublic
@@ -147,6 +176,7 @@ export type GamePublic =
   | YahtzeeGamePublic
   | OddEvenGamePublic
   | TasksGamePublic
+  | MinesGamePublic
   | { kind: "placeholder"; gameId: GameId };
 
 export interface RoomConfig {
@@ -195,7 +225,8 @@ export type ClientMessage =
   | { type: "lockHand" }
   | { type: "holdDice"; held: boolean[] }
   | { type: "scoreYahtzee"; cat: YahtzeeCat }
-  | { type: "completeTask"; passed: boolean };
+  | { type: "completeTask"; passed: boolean }
+  | { type: "revealCell"; index: number };
 
 export type ServerMessage =
   | { type: "welcome"; seatId: string; isHost: boolean }

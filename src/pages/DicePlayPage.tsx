@@ -10,6 +10,8 @@ const REASON: Partial<Record<DrinkEvent["reason"], string>> = {
   min: "点数最小",
   pair: "桌上有对子",
   assign: "被点名",
+  mine: "踩雷",
+  mostMines: "踩雷最多",
 };
 
 function nameOf(players: PlayerPublic[], seatId: string): string {

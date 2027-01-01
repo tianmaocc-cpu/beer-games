@@ -72,6 +72,14 @@ import {
   resolveCardDrink,
   shouldFinishCards,
 } from "./cards-runtime.ts";
+import { boardSize } from "../shared/mines.ts";
+import {
+  createMinesGame,
+  createMinesSecrets,
+  revealCell,
+  resolveMinesDrink,
+  type MinesSecrets,
+} from "./mines-runtime.ts";
 import { Errors } from "./errors.ts";
 
 export type Sender = (msg: ServerMessage) => void;
@@ -94,6 +102,7 @@ interface RoomInternal {
   config: RoomConfig;
   game: GamePublic | null;
   cardsDeck: Card[] | null;
+  mines: MinesSecrets | null;
   players: Map<string, PlayerInternal>;
   createdAt: number;
   lastActiveAt: number;
@@ -149,6 +158,7 @@ export class RoomManager {
       config: { diceCount: DEFAULT_DICE_COUNT, diceVariant: "compare", penalty: "light" },
       game: null,
       cardsDeck: null,
+      mines: null,
       players: new Map([[seatId, player]]),
       createdAt: t,
       lastActiveAt: t,
@@ -278,6 +288,7 @@ export class RoomManager {
         room.phase = "lobby";
         room.game = null;
         room.cardsDeck = null;
+        room.mines = null;
         this.broadcast(room);
         return;
       case "rollRound":
@@ -310,6 +321,19 @@ export class RoomManager {
         return;
       case "resolveDrink":
         this.assertPlaying(room);
+        if (room.game?.kind === "mines") {
+          const settled = resolveMinesDrink(
+            room.game,
+            message.drinkId,
+            message.passed,
+            seatId,
+            room.hostSeatId === seatId,
+          );
+          room.game = settled.game;
+          if (settled.finished) room.phase = "result";
+          this.broadcast(room);
+          return;
+        }
         if (room.game?.kind === "cards") {
           room.game = resolveCardDrink(
             this.requireKind(room, "cards"),
@@ -363,9 +387,29 @@ export class RoomManager {
       case "playAgain":
         this.assertHost(room, seatId);
         if (room.phase !== "result" && room.phase !== "playing") throw Errors.notPlaying();
-        if (room.gameId !== "dice" && room.gameId !== "cards") throw Errors.wrongGame();
+        if (room.gameId !== "dice" && room.gameId !== "cards" && room.gameId !== "mines") {
+          throw Errors.wrongGame();
+        }
         room.phase = "playing";
         this.beginGame(room);
+        this.broadcast(room);
+        return;
+      case "revealCell":
+        this.assertPlaying(room);
+        if (!room.game || room.game.kind !== "mines" || !room.mines) throw Errors.wrongGame();
+        {
+          const revealed = revealCell(
+            room.game,
+            room.mines,
+            seatId,
+            message.index,
+            this.randomInt,
+            newId,
+          );
+          room.game = revealed.game;
+          room.mines = revealed.secrets;
+          if (revealed.finished) room.phase = "result";
+        }
         this.broadcast(room);
         return;
       case "liarBid":
@@ -530,13 +574,22 @@ export class RoomManager {
   private beginGame(room: RoomInternal): void {
     const seats = this.seatOrder(room);
     if (room.gameId === "cards") {
+      room.mines = null;
       room.cardsDeck = shuffleDeck(fullDeck(), this.randomInt);
       const first = seats[0];
       if (!first) throw Errors.needMorePlayers(MIN_PLAYERS_TO_START);
       room.game = createCardsGame(first, room.cardsDeck.length);
       return;
     }
+    if (room.gameId === "mines") {
+      room.cardsDeck = null;
+      const size = boardSize(seats.length);
+      room.mines = createMinesSecrets(size.width, size.height);
+      room.game = createMinesGame(seats);
+      return;
+    }
     room.cardsDeck = null;
+    room.mines = null;
     if (room.gameId !== "dice") {
       room.game = { kind: "placeholder", gameId: room.gameId };
       return;

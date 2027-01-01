@@ -5,6 +5,7 @@ import Shell from "../components/Shell.tsx";
 import CardsPlayPage from "./CardsPlayPage.tsx";
 import DiceModesPlayPage from "./DiceModesPlayPage.tsx";
 import DicePlayPage from "./DicePlayPage.tsx";
+import MinesPlayPage from "./MinesPlayPage.tsx";
 import { useRoom } from "./RoomSession.tsx";
 
 export default function PlayPage() {
@@ -14,6 +15,7 @@ export default function PlayPage() {
     return <DiceModesPlayPage />;
   }
   if (room.gameId === "cards") return <CardsPlayPage />;
+  if (room.gameId === "mines") return <MinesPlayPage />;
 
   return (
     <Shell>

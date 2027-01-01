@@ -40,4 +40,6 @@ export const Errors = {
   bidTooLow: () => new AppError("BID_TOO_LOW", "要加叫：更多颗，或同样颗数更高点，或改叫斋。"),
   noRerolls: () => new AppError("NO_REROLLS", "这轮重摇次数用完了。"),
   alreadyScored: () => new AppError("ALREADY_SCORED", "这一项已经记过了。"),
+  alreadyOpen: () => new AppError("ALREADY_OPEN", "这格已经揭开了。"),
+  invalidCell: () => new AppError("INVALID_CELL", "格子对不上。"),
 };

@@ -96,19 +96,58 @@ describe("RoomManager", () => {
     expect(() => mgr.handle(host.code, host.seatId, { type: "start" })).toThrow(AppError);
   });
 
-  it("starts a placeholder round and returns to lobby", () => {
+  it("starts mines with a hidden board and returns to lobby", () => {
     const mgr = new RoomManager();
     const host = mgr.createRoom("房主");
     mgr.joinRoom(host.code, "客人");
     mgr.handle(host.code, host.seatId, { type: "selectGame", gameId: "mines" });
     mgr.handle(host.code, host.seatId, { type: "start" });
+    const started = mgr.peek(host.code)?.game;
     expect(mgr.peek(host.code)?.phase).toBe("playing");
     expect(mgr.peek(host.code)?.gameId).toBe("mines");
-    expect(mgr.peek(host.code)?.game).toEqual({ kind: "placeholder", gameId: "mines" });
+    expect(started && started.kind === "mines" && started.width).toBe(5);
+    expect(started && started.kind === "mines" && started.mineCount).toBe(5);
+    expect(started && started.kind === "mines" && started.cells.every((c) => c.state === "hidden")).toBe(
+      true,
+    );
+    expect(JSON.stringify(started)).not.toMatch(/"mines":/);
     expect(() => mgr.joinRoom(host.code, "黄牛")).toThrow(AppError);
     mgr.handle(host.code, host.seatId, { type: "returnToLobby" });
     expect(mgr.peek(host.code)?.phase).toBe("lobby");
     expect(mgr.peek(host.code)?.game).toBeNull();
+  });
+
+  it("lets a player hit a mine, drink or 过, and keep playing", () => {
+    const mgr = new RoomManager(Date.now, ROOM_IDLE_MS, HOST_TRANSFER_MS, () => 0);
+    const host = mgr.createRoom("房主");
+    const guest = mgr.joinRoom(host.code, "客人");
+    mgr.handle(host.code, host.seatId, { type: "selectGame", gameId: "mines" });
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    mgr.handle(host.code, host.seatId, { type: "revealCell", index: 0 });
+    expect(() => mgr.handle(host.code, host.seatId, { type: "revealCell", index: 6 })).toThrow(AppError);
+    mgr.handle(host.code, guest.seatId, { type: "revealCell", index: 1 });
+    const hit = mgr.peek(host.code)?.game;
+    expect(hit && hit.kind === "mines" && hit.cells[1]?.state).toBe("mine");
+    expect(hit && hit.kind === "mines" && hit.stage).toBe("play");
+    expect(hit && hit.kind === "mines" && hit.currentSeatId).toBe(host.seatId);
+    const drink = hit && hit.kind === "mines" ? hit.drinks.find((d) => d.reason === "mine") : undefined;
+    expect(drink?.seatId).toBe(guest.seatId);
+    mgr.handle(host.code, guest.seatId, { type: "resolveDrink", drinkId: drink!.id, passed: true });
+    const after = mgr.peek(host.code)?.game;
+    expect(after && after.kind === "mines" && after.drinks[0]?.status).toBe("passed");
+    expect(after && after.kind === "mines" && after.stage).toBe("play");
+  });
+
+  it("uses a 6×6 board when three people sit down", () => {
+    const mgr = new RoomManager();
+    const host = mgr.createRoom("房主");
+    mgr.joinRoom(host.code, "二");
+    mgr.joinRoom(host.code, "三");
+    mgr.handle(host.code, host.seatId, { type: "selectGame", gameId: "mines" });
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    const game = mgr.peek(host.code)?.game;
+    expect(game && game.kind === "mines" && game.width).toBe(6);
+    expect(game && game.kind === "mines" && game.mineCount).toBe(6);
   });
 
   it("plays a dice round using the host dice count: min drinks, max assigns, 过 skips", () => {

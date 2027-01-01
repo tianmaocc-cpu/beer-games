@@ -49,7 +49,7 @@ export default function ResultPage() {
 
       {isHost ? (
         <div className="mt-8 space-y-3">
-          {room.gameId === "dice" || room.gameId === "cards" ? (
+          {room.gameId === "dice" || room.gameId === "cards" || room.gameId === "mines" ? (
             <PrimaryButton onClick={() => send({ type: "playAgain" })}>再来一局</PrimaryButton>
           ) : null}
           <button
