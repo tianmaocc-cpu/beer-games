@@ -4,6 +4,7 @@ import { sipsPassedOf, sipsTakenOf } from "@shared/drinks";
 import { yahtzeeTotal } from "@shared/yahtzee";
 import type { DrinkEvent } from "@shared/types";
 import PrimaryButton from "../components/PrimaryButton.tsx";
+import RulesSheet from "../components/RulesSheet.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
 import { useRoom } from "./RoomSession.tsx";
@@ -49,9 +50,7 @@ export default function ResultPage() {
 
       {isHost ? (
         <div className="mt-8 space-y-3">
-          {room.gameId === "dice" || room.gameId === "cards" || room.gameId === "mines" ? (
-            <PrimaryButton onClick={() => send({ type: "playAgain" })}>再来一局</PrimaryButton>
-          ) : null}
+          <PrimaryButton onClick={() => send({ type: "playAgain" })}>再来一局</PrimaryButton>
           <button
             type="button"
             className="min-h-12 w-full rounded-2xl border border-tavern-gold/50 text-tavern-gold"
@@ -61,8 +60,12 @@ export default function ResultPage() {
           </button>
         </div>
       ) : (
-        <p className="mt-8 text-center text-sm text-tavern-foam/60">等房主再来一局或回大厅。</p>
+        <p className="mt-8 text-center text-sm text-tavern-foam/60">等房主再来一局或回大厅换游戏。</p>
       )}
+
+      <div className="mt-4">
+        <RulesSheet gameId={room.gameId} />
+      </div>
 
       <div className="mt-auto pt-8">
         <SafetyNote compact />

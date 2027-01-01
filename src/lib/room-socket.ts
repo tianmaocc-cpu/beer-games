@@ -5,6 +5,7 @@ export function connectRoomSocket(
   code: string,
   seatToken: string,
   onMessage: (msg: ServerMessage) => void,
+  onStatus?: (status: "open" | "closed") => void,
 ): { send: (msg: ClientMessage) => void; close: () => void } {
   let closed = false;
   let ws: WebSocket | null = null;
@@ -24,6 +25,7 @@ export function connectRoomSocket(
     };
     ws.onopen = () => {
       delay = 600;
+      onStatus?.("open");
       if (pingTimer) window.clearInterval(pingTimer);
       pingTimer = window.setInterval(() => {
         if (ws?.readyState === WebSocket.OPEN) {
@@ -32,6 +34,7 @@ export function connectRoomSocket(
       }, 12000);
     };
     ws.onclose = () => {
+      onStatus?.("closed");
       if (closed) return;
       retryTimer = window.setTimeout(open, delay);
       delay = Math.min(delay * 1.6, 8000);

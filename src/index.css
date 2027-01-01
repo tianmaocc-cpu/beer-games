@@ -27,8 +27,14 @@ body {
 }
 
 button,
-input {
+input,
+a {
   font: inherit;
+  touch-action: manipulation;
+}
+
+html {
+  touch-action: manipulation;
 }
 
 .safe-pad {

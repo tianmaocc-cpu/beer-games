@@ -7,6 +7,7 @@ import GamePicker from "../components/GamePicker.tsx";
 import InvitePanel from "../components/InvitePanel.tsx";
 import PlayerList from "../components/PlayerList.tsx";
 import PrimaryButton from "../components/PrimaryButton.tsx";
+import RulesSheet from "../components/RulesSheet.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
 import { useRoom } from "./RoomSession.tsx";
@@ -57,17 +58,16 @@ export default function LobbyPage() {
                 ? `开始${DICE_VARIANT_LABELS[room.config.diceVariant]}`
                 : room.gameId === "cards"
                   ? "开始抽牌"
-                  : room.gameId === "mines"
-                    ? "开始挖雷"
-                    : "开始（玩法即将上桌）"
+                  : "开始挖雷"
               : `再等 ${room.minPlayersToStart - room.players.length} 人`}
           </PrimaryButton>
         ) : (
           <p className="rounded-2xl bg-tavern-wood px-4 py-3 text-center text-sm text-tavern-foam/70">
-            等房主开局。规则可以先看看，骰子颗数由房主定。
+            等房主开局。规则可以先看看。
           </p>
         )}
 
+        <RulesSheet gameId={room.gameId} />
         {error ? <p className="text-sm text-tavern-amber">{error}</p> : null}
         <SafetyNote compact />
       </div>

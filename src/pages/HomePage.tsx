@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { formatRoomCode, isValidRoomCode, normalizeRoomCode } from "@shared/code";
 import { nicknameError, normalizeNickname } from "@shared/nickname";
 import PrimaryButton from "../components/PrimaryButton.tsx";
+import InstallHint from "../components/InstallHint.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
 import { createRoom, joinOrResume } from "../lib/api.ts";
@@ -133,7 +134,10 @@ export default function HomePage() {
 
       <div className="mt-auto pt-8">
         <SafetyNote />
-        <p className="mt-3 text-center text-xs text-tavern-foam/40">第一批：骰子 · 抽牌 · 挖雷，玩法随后上桌。</p>
+        <div className="mt-3">
+          <InstallHint />
+        </div>
+        <p className="mt-3 text-center text-xs text-tavern-foam/40">骰子、抽牌、挖雷都能玩。打完回大厅再开一局。</p>
       </div>
     </Shell>
   );

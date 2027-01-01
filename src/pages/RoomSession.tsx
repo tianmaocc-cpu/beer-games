@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { ClientMessage, RoomPublic } from "@shared/types";
+import OfflineBanner from "../components/OfflineBanner.tsx";
 import { connectRoomSocket } from "../lib/room-socket.ts";
 import { clearSeat } from "../lib/seat.ts";
 import Shell from "../components/Shell.tsx";
@@ -35,22 +36,28 @@ export default function RoomSession({
   const [room, setRoom] = useState<RoomPublic | null>(null);
   const [seatId, setSeatId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const sendRef = useRef<(msg: ClientMessage) => void>(() => undefined);
   const expiredRef = useRef(onExpired);
   expiredRef.current = onExpired;
 
   useEffect(() => {
-    const socket = connectRoomSocket(code, seatToken, (msg) => {
-      if (msg.type === "welcome") setSeatId(msg.seatId);
-      if (msg.type === "snapshot") setRoom(msg.room);
-      if (msg.type === "error") {
-        setError(msg.message);
-        if (msg.code === "INVALID_TOKEN" || msg.code === "ROOM_NOT_FOUND") {
-          clearSeat(code);
-          expiredRef.current();
+    const socket = connectRoomSocket(
+      code,
+      seatToken,
+      (msg) => {
+        if (msg.type === "welcome") setSeatId(msg.seatId);
+        if (msg.type === "snapshot") setRoom(msg.room);
+        if (msg.type === "error") {
+          setError(msg.message);
+          if (msg.code === "INVALID_TOKEN" || msg.code === "ROOM_NOT_FOUND") {
+            clearSeat(code);
+            expiredRef.current();
+          }
         }
-      }
-    });
+      },
+      (status) => setReconnecting(status === "closed"),
+    );
     sendRef.current = socket.send;
     return () => socket.close();
   }, [code, seatToken]);
@@ -81,13 +88,22 @@ export default function RoomSession({
   if (!value) {
     return (
       <Shell>
-        <p className="py-24 text-center text-tavern-foam/70">正在连上这桌…</p>
+        <p className="py-24 text-center text-tavern-foam/70">
+          {reconnecting ? "信号不稳，正在重连。座位还留着。" : "正在连上这桌…"}
+        </p>
       </Shell>
     );
   }
 
+  const showOffline = reconnecting || value.room.players.some((p) => !p.connected);
+
   return (
     <RoomContext.Provider value={value}>
+      {showOffline ? (
+        <div className="mx-auto w-full max-w-md px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <OfflineBanner players={value.room.players} reconnecting={reconnecting} />
+        </div>
+      ) : null}
       <Outlet />
     </RoomContext.Provider>
   );
