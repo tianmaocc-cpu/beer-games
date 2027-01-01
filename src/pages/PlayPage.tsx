@@ -3,12 +3,16 @@ import PrimaryButton from "../components/PrimaryButton.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
 import CardsPlayPage from "./CardsPlayPage.tsx";
+import DiceModesPlayPage from "./DiceModesPlayPage.tsx";
 import DicePlayPage from "./DicePlayPage.tsx";
 import { useRoom } from "./RoomSession.tsx";
 
 export default function PlayPage() {
   const { room, isHost, send } = useRoom();
-  if (room.gameId === "dice") return <DicePlayPage />;
+  if (room.gameId === "dice") {
+    if (!room.game || room.game.kind === "dice") return <DicePlayPage />;
+    return <DiceModesPlayPage />;
+  }
   if (room.gameId === "cards") return <CardsPlayPage />;
 
   return (

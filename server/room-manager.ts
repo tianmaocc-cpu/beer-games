@@ -10,6 +10,7 @@ import {
   ROOM_IDLE_MS,
   type GameId,
 } from "../shared/constants.ts";
+import { isDiceVariant } from "../shared/dice-variants.ts";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from "../shared/code.ts";
 import { isValidNickname, nicknameError, normalizeNickname } from "../shared/nickname.ts";
 import type {
@@ -31,6 +32,38 @@ import {
   shouldFinish,
   type RandomInt,
 } from "./dice-runtime.ts";
+import {
+  advanceOddEven,
+  advanceSangong,
+  completeTask,
+  createLiarGame,
+  createOddEvenGame,
+  createPokerGame,
+  createSangongGame,
+  createTasksGame,
+  createYahtzeeGame,
+  holdYahtzee,
+  liarBid,
+  liarNext,
+  liarOpen,
+  lockPoker,
+  maybeLiarWaiting,
+  maybeOddWaiting,
+  maybePokerWaiting,
+  maybeSangongWaiting,
+  redactLiar,
+  rerollPoker,
+  rerollYahtzee,
+  rollOddEven,
+  rollSangong,
+  rollTask,
+  scoreYahtzee,
+  setOddEvenGuess,
+  setSangongGuess,
+  settleDrinks,
+  shouldFinishOddEven,
+  shouldFinishSangong,
+} from "./modes-runtime.ts";
 import {
   assignCardDrink,
   chooseAce,
@@ -113,7 +146,7 @@ export class RoomManager {
       hostSeatId: seatId,
       phase: "lobby",
       gameId: "dice",
-      config: { diceCount: DEFAULT_DICE_COUNT, penalty: "light" },
+      config: { diceCount: DEFAULT_DICE_COUNT, diceVariant: "compare", penalty: "light" },
       game: null,
       cardsDeck: null,
       players: new Map([[seatId, player]]),
@@ -175,7 +208,7 @@ export class RoomManager {
     this.touch(room);
     const isHost = room.hostSeatId === player.seatId;
     send({ type: "welcome", seatId: player.seatId, isHost });
-    send({ type: "snapshot", room: this.toPublic(room) });
+    send({ type: "snapshot", room: this.toPublic(room, player.seatId) });
     this.broadcast(room, player.seatId);
     return { seatId: player.seatId, isHost };
   }
@@ -215,6 +248,13 @@ export class RoomManager {
         room.config.diceCount = message.count;
         this.broadcast(room);
         return;
+      case "setDiceVariant":
+        this.assertHost(room, seatId);
+        this.assertLobby(room);
+        if (!isDiceVariant(message.variant)) throw Errors.invalidGame();
+        room.config.diceVariant = message.variant;
+        this.broadcast(room);
+        return;
       case "selectGame":
         this.assertHost(room, seatId);
         this.assertLobby(room);
@@ -242,15 +282,14 @@ export class RoomManager {
         return;
       case "rollRound":
         this.assertPlaying(room);
-        room.game = this.requireDice(room);
-        room.game = rollDiceRound(room.game, [...room.players.keys()], this.randomInt, newId);
+        this.handleRoll(room, seatId);
         this.broadcast(room);
         return;
       case "assignDrink":
         this.assertPlaying(room);
         if (room.game?.kind === "cards") {
           room.game = assignCardDrink(
-            this.requireCards(room),
+            this.requireKind(room, "cards"),
             seatId,
             message.targetSeatId,
             new Set(room.players.keys()),
@@ -273,7 +312,7 @@ export class RoomManager {
         this.assertPlaying(room);
         if (room.game?.kind === "cards") {
           room.game = resolveCardDrink(
-            this.requireCards(room),
+            this.requireKind(room, "cards"),
             message.drinkId,
             message.passed,
             seatId,
@@ -282,20 +321,14 @@ export class RoomManager {
           );
           this.maybeFinishCards(room);
         } else {
-          room.game = resolveDrink(
-            this.requireDice(room),
-            message.drinkId,
-            message.passed,
-            seatId,
-            room.hostSeatId === seatId,
-          );
+          this.handleResolveDrink(room, seatId, message.drinkId, message.passed);
         }
         this.broadcast(room);
         return;
       case "drawCard":
         this.assertPlaying(room);
         {
-          const cards = this.requireCards(room);
+          const cards = this.requireKind(room, "cards");
           const deck = room.cardsDeck ?? [];
           const drawn = drawCard(cards, deck, seatId, this.seatOrder(room), newId);
           room.game = drawn.game;
@@ -307,7 +340,7 @@ export class RoomManager {
       case "chooseAce":
         this.assertPlaying(room);
         room.game = chooseAce(
-          this.requireCards(room),
+          this.requireKind(room, "cards"),
           seatId,
           message.mode,
           newId,
@@ -318,13 +351,7 @@ export class RoomManager {
         return;
       case "nextRound":
         this.assertPlaying(room);
-        room.game = this.requireDice(room);
-        if (shouldFinish(room.game)) {
-          room.phase = "result";
-          this.broadcast(room);
-          return;
-        }
-        room.game = advanceRound(room.game);
+        this.handleNextRound(room);
         this.broadcast(room);
         return;
       case "endGame":
@@ -339,6 +366,66 @@ export class RoomManager {
         if (room.gameId !== "dice" && room.gameId !== "cards") throw Errors.wrongGame();
         room.phase = "playing";
         this.beginGame(room);
+        this.broadcast(room);
+        return;
+      case "liarBid":
+        this.assertPlaying(room);
+        room.game = liarBid(this.requireKind(room, "liar"), seatId, message.qty, message.face, message.zhai);
+        this.broadcast(room);
+        return;
+      case "liarOpen":
+        this.assertPlaying(room);
+        room.game = maybeLiarWaiting(liarOpen(this.requireKind(room, "liar"), seatId, newId));
+        this.broadcast(room);
+        return;
+      case "setGuess":
+        this.assertPlaying(room);
+        this.handleGuess(room, seatId, message.guess);
+        this.broadcast(room);
+        return;
+      case "reroll":
+        this.assertPlaying(room);
+        if (room.game?.kind === "pokerDice") {
+          room.game = rerollPoker(room.game, seatId, message.indices, this.randomInt);
+        } else if (room.game?.kind === "yahtzee") {
+          room.game = rerollYahtzee(room.game, seatId, this.randomInt);
+        } else throw Errors.wrongGame();
+        this.broadcast(room);
+        return;
+      case "lockHand":
+        this.assertPlaying(room);
+        room.game = lockPoker(this.requireKind(room, "pokerDice"), seatId, this.seatOrder(room), newId);
+        this.broadcast(room);
+        return;
+      case "holdDice":
+        this.assertPlaying(room);
+        room.game = holdYahtzee(this.requireKind(room, "yahtzee"), seatId, message.held);
+        this.broadcast(room);
+        return;
+      case "scoreYahtzee":
+        this.assertPlaying(room);
+        room.game = scoreYahtzee(
+          this.requireKind(room, "yahtzee"),
+          seatId,
+          message.cat,
+          this.seatOrder(room),
+          this.randomInt,
+          newId,
+        );
+        if (room.game.kind === "yahtzee" && room.game.stage === "done") {
+          const pending = room.game.drinks.some((d) => d.status === "pending");
+          if (!pending) room.phase = "result";
+        }
+        this.broadcast(room);
+        return;
+      case "completeTask":
+        this.assertPlaying(room);
+        room.game = completeTask(
+          this.requireKind(room, "tasks"),
+          seatId,
+          message.passed,
+          this.seatOrder(room),
+        );
         this.broadcast(room);
         return;
       default:
@@ -420,9 +507,12 @@ export class RoomManager {
     return room.game;
   }
 
-  private requireCards(room: RoomInternal): Extract<GamePublic, { kind: "cards" }> {
-    if (!room.game || room.game.kind !== "cards") throw Errors.wrongGame();
-    return room.game;
+  private requireKind<K extends GamePublic["kind"]>(
+    room: RoomInternal,
+    kind: K,
+  ): Extract<GamePublic, { kind: K }> {
+    if (!room.game || room.game.kind !== kind) throw Errors.wrongGame();
+    return room.game as Extract<GamePublic, { kind: K }>;
   }
 
   private seatOrder(room: RoomInternal): string[] {
@@ -431,34 +521,157 @@ export class RoomManager {
       .map((p) => p.seatId);
   }
 
-  private beginGame(room: RoomInternal): void {
-    if (room.gameId === "dice") {
-      room.cardsDeck = null;
-      room.game = createDiceGame(room.config.diceCount);
-      return;
-    }
-    if (room.gameId === "cards") {
-      room.cardsDeck = shuffleDeck(fullDeck(), this.randomInt);
-      const first = this.seatOrder(room)[0];
-      if (!first) throw Errors.needMorePlayers(MIN_PLAYERS_TO_START);
-      room.game = createCardsGame(first, room.cardsDeck.length);
-      return;
-    }
-    room.cardsDeck = null;
-    room.game = { kind: "placeholder", gameId: room.gameId };
-  }
-
   private maybeFinishCards(room: RoomInternal): void {
     if (room.game?.kind === "cards" && shouldFinishCards(room.game)) {
       room.phase = "result";
     }
   }
 
+  private beginGame(room: RoomInternal): void {
+    const seats = this.seatOrder(room);
+    if (room.gameId === "cards") {
+      room.cardsDeck = shuffleDeck(fullDeck(), this.randomInt);
+      const first = seats[0];
+      if (!first) throw Errors.needMorePlayers(MIN_PLAYERS_TO_START);
+      room.game = createCardsGame(first, room.cardsDeck.length);
+      return;
+    }
+    room.cardsDeck = null;
+    if (room.gameId !== "dice") {
+      room.game = { kind: "placeholder", gameId: room.gameId };
+      return;
+    }
+    switch (room.config.diceVariant) {
+      case "liar":
+        room.game = createLiarGame(seats, this.randomInt);
+        return;
+      case "sangong":
+        room.game = createSangongGame(seats);
+        return;
+      case "poker":
+        room.game = createPokerGame(seats, this.randomInt);
+        return;
+      case "yahtzee":
+        room.game = createYahtzeeGame(seats, this.randomInt);
+        return;
+      case "oddEven":
+        room.game = createOddEvenGame(seats);
+        return;
+      case "tasks":
+        room.game = createTasksGame(seats);
+        return;
+      default:
+        room.game = createDiceGame(room.config.diceCount);
+    }
+  }
+
+  private handleRoll(room: RoomInternal, seatId: string): void {
+    const seats = this.seatOrder(room);
+    if (room.game?.kind === "dice") {
+      room.game = rollDiceRound(room.game, [...room.players.keys()], this.randomInt, newId);
+      return;
+    }
+    if (room.game?.kind === "sangong") {
+      room.game = rollSangong(room.game, seats, this.randomInt, newId);
+      return;
+    }
+    if (room.game?.kind === "oddEven") {
+      room.game = rollOddEven(room.game, seats, this.randomInt, newId);
+      return;
+    }
+    if (room.game?.kind === "tasks") {
+      room.game = rollTask(room.game, seatId, this.randomInt);
+      return;
+    }
+    if (room.game?.kind === "yahtzee") {
+      room.game = rerollYahtzee(room.game, seatId, this.randomInt);
+      return;
+    }
+    throw Errors.wrongGame();
+  }
+
+  private handleGuess(
+    room: RoomInternal,
+    seatId: string,
+    guess: "big" | "small" | "odd" | "even" | "skip",
+  ): void {
+    if (room.game?.kind === "sangong") {
+      if (guess !== "big" && guess !== "small" && guess !== "skip") throw Errors.invalidTarget();
+      room.game = setSangongGuess(room.game, seatId, guess);
+      return;
+    }
+    if (room.game?.kind === "oddEven") {
+      if (guess !== "odd" && guess !== "even" && guess !== "skip") throw Errors.invalidTarget();
+      room.game = setOddEvenGuess(room.game, seatId, guess);
+      return;
+    }
+    throw Errors.wrongGame();
+  }
+
+  private handleResolveDrink(room: RoomInternal, seatId: string, drinkId: string, passed: boolean): void {
+    const isHost = room.hostSeatId === seatId;
+    if (room.game?.kind === "dice") {
+      room.game = resolveDrink(room.game, drinkId, passed, seatId, isHost);
+      return;
+    }
+    if (!room.game || !("drinks" in room.game)) throw Errors.wrongGame();
+    const settled = settleDrinks(room.game, drinkId, passed, seatId, isHost);
+    if (settled.kind === "liar") room.game = maybeLiarWaiting(settled);
+    else if (settled.kind === "sangong") room.game = maybeSangongWaiting(settled);
+    else if (settled.kind === "pokerDice") room.game = maybePokerWaiting(settled);
+    else if (settled.kind === "oddEven") room.game = maybeOddWaiting(settled);
+    else if (settled.kind === "yahtzee") {
+      room.game = settled;
+      if (settled.stage === "done" && !settled.drinks.some((d) => d.status === "pending")) {
+        room.phase = "result";
+      }
+    } else room.game = settled;
+  }
+
+  private handleNextRound(room: RoomInternal): void {
+    const seats = this.seatOrder(room);
+    if (room.game?.kind === "dice") {
+      if (shouldFinish(room.game)) {
+        room.phase = "result";
+        return;
+      }
+      room.game = advanceRound(room.game);
+      return;
+    }
+    if (room.game?.kind === "liar") {
+      room.game = liarNext(room.game, this.randomInt);
+      return;
+    }
+    if (room.game?.kind === "sangong") {
+      if (shouldFinishSangong(room.game)) {
+        room.phase = "result";
+        return;
+      }
+      room.game = advanceSangong(room.game, seats);
+      return;
+    }
+    if (room.game?.kind === "oddEven") {
+      if (shouldFinishOddEven(room.game)) {
+        room.phase = "result";
+        return;
+      }
+      room.game = advanceOddEven(room.game, seats);
+      return;
+    }
+    if (room.game?.kind === "pokerDice") {
+      if (room.game.stage === "waitingNext" || room.game.stage === "showdown") {
+        room.phase = "result";
+      }
+      return;
+    }
+    throw Errors.wrongGame();
+  }
+
   private touch(room: RoomInternal): void {
     room.lastActiveAt = this.now();
   }
 
-  private toPublic(room: RoomInternal): RoomPublic {
+  private toPublic(room: RoomInternal, viewerSeatId?: string): RoomPublic {
     const players: PlayerPublic[] = [...room.players.values()]
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((p) => ({
@@ -467,6 +680,8 @@ export class RoomManager {
         connected: p.connected,
         isHost: p.seatId === room.hostSeatId,
       }));
+    let game = room.game;
+    if (game?.kind === "liar") game = redactLiar(game, viewerSeatId);
     return {
       code: room.code,
       phase: room.phase,
@@ -475,16 +690,15 @@ export class RoomManager {
       players,
       maxPlayers: MAX_PLAYERS,
       minPlayersToStart: MIN_PLAYERS_TO_START,
-      game: room.game,
+      game,
     };
   }
 
   private broadcast(room: RoomInternal, exceptSeatId?: string): void {
-    const snapshot: ServerMessage = { type: "snapshot", room: this.toPublic(room) };
     for (const player of room.players.values()) {
       if (exceptSeatId && player.seatId === exceptSeatId) continue;
       try {
-        player.send?.(snapshot);
+        player.send?.({ type: "snapshot", room: this.toPublic(room, player.seatId) });
       } catch {
         player.connected = false;
         player.send = undefined;

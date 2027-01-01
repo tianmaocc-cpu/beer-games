@@ -56,7 +56,7 @@ export default function DicePlayPage() {
       <header className="flex items-baseline justify-between">
         <div>
           <p className="text-xs tracking-[0.25em] text-tavern-gold">局内</p>
-          <h1 className="text-2xl font-bold">摇骰子比大小</h1>
+          <h1 className="text-2xl font-bold">比大小</h1>
         </div>
         <p className="text-sm text-tavern-foam/70">
           {game.round}/{game.maxRounds} 轮 · {game.diceCount} 颗
