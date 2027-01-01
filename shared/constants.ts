@@ -23,7 +23,7 @@ export const GAME_LABELS: Record<GameId, string> = {
 export const GAME_BLURBS: Record<GameId, string> = {
   dice: "比大小、大话骰、三公、梭哈、快艇、单双、任务盘。人多玩大话骰。",
   cards: "轮流抽牌，花色决定谁喝，人头牌加一口。",
-  mines: "共用一盘，踩雷喝酒，不清盘淘汰。",
+  mines: "共用一盘，踩雷喝酒，不淘汰。",
 };
 
 export const GAME_RULES: Record<GameId, string[]> = {
