@@ -18,8 +18,9 @@ export async function sql<T = Record<string, unknown>>(
   }
   const building =
     process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build";
-  if (published && !building) {
-    throw new Error("DATABASE_URL is not set: declare the database in cursor-app.json and publish again");
+  const production = process.env.NODE_ENV === "production";
+  if ((published || production) && !building) {
+    throw new Error("DATABASE_URL is not set: put Postgres URL in .env (see README 宝塔部署)");
   }
   cache.dbLocal ??= startLocal().catch((error: unknown) => {
     cache.dbLocal = undefined;
