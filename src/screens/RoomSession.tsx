@@ -2,16 +2,22 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import type { ClientMessage, RoomPublic } from "@shared/types";
 import OfflineBanner from "../components/OfflineBanner.tsx";
+import Shell from "../components/Shell.tsx";
+import { useI18n } from "../i18n/I18nProvider.tsx";
 import { connectRoomSocket } from "../lib/room-socket.ts";
 import { clearSeat } from "../lib/seat.ts";
-import Shell from "../components/Shell.tsx";
+
+export interface RoomError {
+  code: string;
+  message: string;
+}
 
 interface RoomContextValue {
   room: RoomPublic;
   seatId: string | null;
   isHost: boolean;
   send: (msg: ClientMessage) => void;
-  error: string | null;
+  error: RoomError | null;
 }
 
 const RoomContext = createContext<RoomContextValue | null>(null);
@@ -31,11 +37,12 @@ export default function RoomSession({
   seatToken: string;
   onExpired: () => void;
 }) {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const [room, setRoom] = useState<RoomPublic | null>(null);
   const [seatId, setSeatId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<RoomError | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const sendRef = useRef<(msg: ClientMessage) => void>(() => undefined);
   const expiredRef = useRef(onExpired);
@@ -49,7 +56,7 @@ export default function RoomSession({
         if (msg.type === "welcome") setSeatId(msg.seatId);
         if (msg.type === "snapshot") setRoom(msg.room);
         if (msg.type === "error") {
-          setError(msg.message);
+          setError({ code: msg.code, message: msg.message });
           if (msg.code === "INVALID_TOKEN" || msg.code === "ROOM_NOT_FOUND") {
             clearSeat(code);
             expiredRef.current();
@@ -88,8 +95,8 @@ export default function RoomSession({
   if (!value) {
     return (
       <Shell>
-        <p className="py-24 text-center text-tavern-foam/70">
-          {reconnecting ? "信号不稳，正在重连。座位还留着。" : "正在连上这桌…"}
+        <p className="py-24 text-center text-tavern-foam/80">
+          {reconnecting ? t("session.reconnecting") : t("session.connecting")}
         </p>
       </Shell>
     );

@@ -1,9 +1,5 @@
-import {
-  DICE_VARIANT_BLURBS,
-  DICE_VARIANT_LABELS,
-  DICE_VARIANTS,
-  type DiceVariant,
-} from "@shared/dice-variants";
+import { DICE_VARIANTS, type DiceVariant } from "@shared/dice-variants";
+import { useI18n } from "../i18n/I18nProvider.tsx";
 
 export default function DiceVariantPicker({
   selected,
@@ -14,12 +10,12 @@ export default function DiceVariantPicker({
   isHost: boolean;
   onSelect: (id: DiceVariant) => void;
 }) {
+  const { t } = useI18n();
+
   return (
     <section>
-      <h2 className="mb-2 text-sm font-semibold">摇骰子玩法</h2>
-      <p className="mb-2 text-xs leading-5 text-tavern-foam/55">
-        人多玩大话骰。2–3 人玩快艇。只想快速决定就比大小。
-      </p>
+      <h2 className="mb-2 text-sm font-semibold">{t("variants.title")}</h2>
+      <p className="mb-2 text-xs leading-5 text-tavern-foam/70">{t("variants.hint")}</p>
       <div className="grid gap-2">
         {DICE_VARIANTS.map((id) => {
           const active = selected === id;
@@ -33,8 +29,8 @@ export default function DiceVariantPicker({
                 active ? "border-tavern-gold bg-tavern-gold/15" : "border-transparent bg-tavern-wood"
               } disabled:opacity-100`}
             >
-              <div className="font-semibold">{DICE_VARIANT_LABELS[id]}</div>
-              <div className="mt-1 text-xs leading-5 text-tavern-foam/60">{DICE_VARIANT_BLURBS[id]}</div>
+              <div className="font-semibold">{t(`variants.${id}`)}</div>
+              <div className="mt-1 text-xs leading-5 text-tavern-foam/70">{t(`variants.${id}Blurb`)}</div>
             </button>
           );
         })}

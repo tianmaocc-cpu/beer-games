@@ -1,29 +1,26 @@
 import { useEffect, useState } from "react";
 import type { DrinkEvent, PlayerPublic } from "@shared/types";
 import DiceFace from "../components/DiceFace.tsx";
+import ErrorBanner from "../components/ErrorBanner.tsx";
 import HostEndGame from "../components/HostEndGame.tsx";
 import PrimaryButton from "../components/PrimaryButton.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
+import { drinkReason, joinNames } from "../i18n/format.ts";
+import { useI18n } from "../i18n/I18nProvider.tsx";
 import { useRoom } from "./RoomSession.tsx";
 
-const REASON: Partial<Record<DrinkEvent["reason"], string>> = {
-  min: "点数最小",
-  pair: "桌上有对子",
-  assign: "被点名",
-  mine: "踩雷",
-  mostMines: "踩雷最多",
-};
-
-function nameOf(players: PlayerPublic[], seatId: string): string {
-  return players.find((p) => p.seatId === seatId)?.nickname ?? "有人";
+function nameOf(players: PlayerPublic[], seatId: string, fallback: string): string {
+  return players.find((p) => p.seatId === seatId)?.nickname ?? fallback;
 }
 
 export default function DicePlayPage() {
+  const { locale, t } = useI18n();
   const { room, seatId, isHost, send, error } = useRoom();
   const game = room.game?.kind === "dice" ? room.game : null;
   const [picking, setPicking] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
+  const someone = t("play.someone");
 
   useEffect(() => {
     if (!game || game.stage === "ready" || !game.rolls) {
@@ -31,8 +28,8 @@ export default function DicePlayPage() {
       return;
     }
     setShake(true);
-    const t = window.setTimeout(() => setShake(false), 900);
-    return () => window.clearTimeout(t);
+    const tmr = window.setTimeout(() => setShake(false), 900);
+    return () => window.clearTimeout(tmr);
   }, [game?.round, game?.stage, game?.rolls]);
 
   useEffect(() => {
@@ -42,7 +39,7 @@ export default function DicePlayPage() {
   if (!game) {
     return (
       <Shell>
-        <p className="py-24 text-center text-tavern-foam/70">正在同步这一局…</p>
+        <p className="py-24 text-center text-tavern-foam/80">{t("session.syncing")}</p>
       </Shell>
     );
   }
@@ -56,53 +53,56 @@ export default function DicePlayPage() {
 
   return (
     <Shell>
-      <header className="flex items-baseline justify-between">
+      <header className="flex items-baseline justify-between gap-3">
         <div>
-          <p className="text-xs tracking-[0.25em] text-tavern-gold">局内</p>
-          <h1 className="text-2xl font-bold">比大小</h1>
+          <p className="text-xs tracking-[0.25em] text-tavern-gold">{t("play.kicker")}</p>
+          <h1 className="text-2xl font-bold">{t("dice.compareTitle")}</h1>
         </div>
-        <p className="text-sm text-tavern-foam/70">
-          {game.round}/{game.maxRounds} 轮 · {game.diceCount} 颗
+        <p className="text-sm text-tavern-foam/75">
+          {t("dice.round", { round: game.round, max: game.maxRounds, dice: game.diceCount })}
         </p>
       </header>
 
-      <p className="mt-3 text-sm leading-6 text-tavern-foam/70">
-        最小喝一口。最大点一个人喝。骰子全相同是对子，其他人喝、对子免。不想喝就过。
-      </p>
+      <p className="mt-3 text-sm leading-6 text-tavern-foam/80">{t("dice.compareHint")}</p>
 
       {canShake ? (
         <div className="mt-6">
-          <PrimaryButton onClick={() => send({ type: "rollRound" })}>摇骰子</PrimaryButton>
-          <p className="mt-2 text-center text-xs text-tavern-foam/55">谁先点都一样，服务器统一摇。</p>
+          <PrimaryButton onClick={() => send({ type: "rollRound" })}>{t("dice.roll")}</PrimaryButton>
+          <p className="mt-2 text-center text-xs text-tavern-foam/65">{t("dice.rollHint")}</p>
         </div>
       ) : null}
 
       {game.rolls ? (
         <ul className="mt-6 space-y-3">
-          {game.rolls.map((roll) => (
-            <li key={roll.seatId} className="rounded-3xl bg-tavern-wood p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold">
-                  {nameOf(room.players, roll.seatId)}
-                  {roll.seatId === seatId ? " · 你" : ""}
-                </span>
-                <span className="text-sm text-tavern-foam/70">
-                  {shake ? "…" : `${roll.total} 点`}
-                  {!shake && roll.isPair ? " · 对子" : ""}
-                  {!shake && game.minSeatIds.includes(roll.seatId) ? " · 最小" : ""}
-                  {!shake && game.maxSeatIds.includes(roll.seatId) ? " · 最大" : ""}
-                </span>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {roll.faces.map((face, i) => (
-                  <DiceFace key={i} value={face} shaking={shake} />
-                ))}
-              </div>
-            </li>
-          ))}
+          {game.rolls.map((roll) => {
+            const tags = [
+              !shake && roll.isPair ? t("dice.pair") : "",
+              !shake && game.minSeatIds.includes(roll.seatId) ? t("dice.min") : "",
+              !shake && game.maxSeatIds.includes(roll.seatId) ? t("dice.max") : "",
+            ].filter(Boolean);
+            return (
+              <li key={roll.seatId} className="rounded-3xl bg-tavern-wood p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold">
+                    {nameOf(room.players, roll.seatId, someone)}
+                    {roll.seatId === seatId ? t("play.youDot") : ""}
+                  </span>
+                  <span className="text-sm text-tavern-foam/75">
+                    {shake ? "…" : t("dice.points", { n: roll.total })}
+                    {tags.length ? ` · ${tags.join(" · ")}` : ""}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {roll.faces.map((face, i) => (
+                    <DiceFace key={i} value={face} shaking={shake} />
+                  ))}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <p className="mt-8 text-center text-tavern-foam/60">点下面，全桌一起出点数。</p>
+        <p className="mt-8 text-center text-tavern-foam/70">{t("dice.empty")}</p>
       )}
 
       {!shake && iAssign ? (
@@ -119,8 +119,13 @@ export default function DicePlayPage() {
       ) : null}
 
       {!shake && game.pendingAssign.length > 0 && !iAssign ? (
-        <p className="mt-4 text-center text-sm text-tavern-foam/70">
-          等 {game.pendingAssign.map((id) => nameOf(room.players, id)).join("、")} 点人喝酒。
+        <p className="mt-4 text-center text-sm text-tavern-foam/80">
+          {t("dice.waitAssign", {
+            names: joinNames(
+              game.pendingAssign.map((id) => nameOf(room.players, id, someone)),
+              locale,
+            ),
+          })}
         </p>
       ) : null}
 
@@ -136,14 +141,14 @@ export default function DicePlayPage() {
       {game.stage === "waitingNext" ? (
         <div className="mt-6 space-y-3">
           <PrimaryButton onClick={() => send({ type: "nextRound" })}>
-            {game.round >= game.maxRounds ? "看结算" : "下一轮"}
+            {game.round >= game.maxRounds ? t("dice.results") : t("dice.next")}
           </PrimaryButton>
         </div>
       ) : null}
 
       {isHost ? <HostEndGame onEnd={() => send({ type: "endGame" })} /> : null}
 
-      {error ? <p className="mt-3 text-sm text-tavern-amber">{error}</p> : null}
+      <ErrorBanner error={error} />
       <div className="mt-auto pt-8">
         <SafetyNote compact />
       </div>
@@ -164,10 +169,11 @@ function AssignPicker({
   onPick: (id: string) => void;
   onConfirm: (id: string) => void;
 }) {
+  const { t } = useI18n();
   return (
     <section className="mt-6 rounded-3xl border border-tavern-gold/40 bg-tavern-wood p-4">
-      <h2 className="font-semibold">你最大，点一个人喝一口</h2>
-      <p className="mt-1 text-xs text-tavern-foam/55">先点头像，再确认，避免误触。</p>
+      <h2 className="font-semibold">{t("dice.assignTitle")}</h2>
+      <p className="mt-1 text-xs text-tavern-foam/70">{t("dice.assignHint")}</p>
       <ul className="mt-3 grid grid-cols-2 gap-2">
         {players.map((p) => (
           <li key={p.seatId}>
@@ -179,13 +185,13 @@ function AssignPicker({
               }`}
             >
               {p.nickname}
-              {p.seatId === selfId ? "（你）" : ""}
+              {p.seatId === selfId ? t("players.youMark") : ""}
             </button>
           </li>
         ))}
       </ul>
       <PrimaryButton className="mt-3" disabled={!picking} onClick={() => picking && onConfirm(picking)}>
-        就点这个人
+        {t("dice.confirmAssign")}
       </PrimaryButton>
     </section>
   );
@@ -202,22 +208,25 @@ function DrinkList({
   selfId: string | null;
   onResolve: (id: string, passed: boolean) => void;
 }) {
+  const { t } = useI18n();
+  const someone = t("play.someone");
   return (
     <section className="mt-6 space-y-3">
       {drinks.map((d) => (
         <div key={d.id} className="rounded-3xl bg-tavern-wood p-4">
           <p className="text-sm">
-            {d.seatId === selfId ? "你" : nameOf(players, d.seatId)} · {REASON[d.reason] ?? "喝酒"} · {d.sips} 口
-            {d.fromSeatId ? `（${nameOf(players, d.fromSeatId)} 点的）` : ""}
+            {d.seatId === selfId ? t("players.you") : nameOf(players, d.seatId, someone)} · {drinkReason(d.reason, t)} ·{" "}
+            {t("drink.sips", { n: d.sips })}
+            {d.fromSeatId ? t("drink.from", { name: nameOf(players, d.fromSeatId, someone) }) : ""}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <PrimaryButton onClick={() => onResolve(d.id, false)}>喝一口</PrimaryButton>
+            <PrimaryButton onClick={() => onResolve(d.id, false)}>{t("drink.take")}</PrimaryButton>
             <button
               type="button"
-              className="min-h-12 rounded-2xl border border-tavern-foam/20 text-sm"
+              className="min-h-12 rounded-2xl border border-tavern-foam/25 text-sm"
               onClick={() => onResolve(d.id, true)}
             >
-              过
+              {t("drink.pass")}
             </button>
           </div>
         </div>

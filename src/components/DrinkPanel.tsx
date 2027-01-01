@@ -1,18 +1,10 @@
 import type { DrinkEvent, PlayerPublic } from "@shared/types";
+import { drinkReason } from "../i18n/format.ts";
+import { useI18n } from "../i18n/I18nProvider.tsx";
 import PrimaryButton from "./PrimaryButton.tsx";
 
-const REASON: Partial<Record<DrinkEvent["reason"], string>> = {
-  min: "点数最小",
-  pair: "桌上有对子",
-  assign: "被点名",
-  lose: "这轮落下",
-  wrongGuess: "猜错了",
-  mine: "踩雷",
-  mostMines: "踩雷最多",
-};
-
-function nameOf(players: PlayerPublic[], seatId: string): string {
-  return players.find((p) => p.seatId === seatId)?.nickname ?? "有人";
+function nameOf(players: PlayerPublic[], seatId: string, fallback: string): string {
+  return players.find((p) => p.seatId === seatId)?.nickname ?? fallback;
 }
 
 export default function DrinkPanel({
@@ -26,22 +18,25 @@ export default function DrinkPanel({
   selfId: string | null;
   onResolve: (id: string, passed: boolean) => void;
 }) {
+  const { t } = useI18n();
   if (drinks.length === 0) return null;
+  const someone = t("play.someone");
   return (
     <section className="mt-6 space-y-3">
       {drinks.map((d) => (
         <div key={d.id} className="rounded-3xl bg-tavern-wood p-4">
           <p className="text-sm">
-            {d.seatId === selfId ? "你" : nameOf(players, d.seatId)} · {REASON[d.reason] ?? "喝酒"} · {d.sips} 口
+            {d.seatId === selfId ? t("players.you") : nameOf(players, d.seatId, someone)} · {drinkReason(d.reason, t)} ·{" "}
+            {t("drink.sips", { n: d.sips })}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <PrimaryButton onClick={() => onResolve(d.id, false)}>喝一口</PrimaryButton>
+            <PrimaryButton onClick={() => onResolve(d.id, false)}>{t("drink.take")}</PrimaryButton>
             <button
               type="button"
-              className="min-h-12 rounded-2xl border border-tavern-foam/20 text-sm"
+              className="min-h-12 rounded-2xl border border-tavern-foam/25 text-sm"
               onClick={() => onResolve(d.id, true)}
             >
-              过
+              {t("drink.pass")}
             </button>
           </div>
         </div>
