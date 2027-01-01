@@ -31,4 +31,9 @@ export const Errors = {
   roundNotDone: () => new AppError("ROUND_NOT_DONE", "这轮的酒还没记完。"),
   gameFinished: () => new AppError("GAME_FINISHED", "这局已经打完了。"),
   wrongGame: () => new AppError("WRONG_GAME", "现在不是在玩这个。"),
+  notYourTurn: () => new AppError("NOT_YOUR_TURN", "还没轮到你抽。"),
+  alreadyDrawn: () => new AppError("ALREADY_DRAWN", "这张还没处理完，先别抽下一张。"),
+  deckEmpty: () => new AppError("DECK_EMPTY", "牌抽完了，去看结算吧。"),
+  notYourAce: () => new AppError("NOT_YOUR_ACE", "这张 A 只有抽到的人能选。"),
+  notAceCard: () => new AppError("NOT_ACE_CARD", "现在不是选 A 的时候。"),
 };

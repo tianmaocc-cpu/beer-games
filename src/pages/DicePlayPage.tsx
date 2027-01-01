@@ -6,7 +6,7 @@ import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
 import { useRoom } from "./RoomSession.tsx";
 
-const REASON: Record<DrinkEvent["reason"], string> = {
+const REASON: Partial<Record<DrinkEvent["reason"], string>> = {
   min: "点数最小",
   pair: "桌上有对子",
   assign: "被点名",
@@ -212,7 +212,7 @@ function DrinkList({
       {drinks.map((d) => (
         <div key={d.id} className="rounded-3xl bg-tavern-wood p-4">
           <p className="text-sm">
-            {d.seatId === selfId ? "你" : nameOf(players, d.seatId)} · {REASON[d.reason]} · {d.sips} 口
+            {d.seatId === selfId ? "你" : nameOf(players, d.seatId)} · {REASON[d.reason] ?? "喝酒"} · {d.sips} 口
             {d.fromSeatId ? `（${nameOf(players, d.fromSeatId)} 点的）` : ""}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2">

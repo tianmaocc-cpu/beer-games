@@ -1,13 +1,26 @@
 import { GAME_LABELS } from "@shared/constants";
-import { sipsPassed, sipsTaken } from "@shared/dice";
+import { sipsPassed as cardsPassed, sipsTaken as cardsTaken } from "@shared/cards";
+import { sipsPassed as dicePassed, sipsTaken as diceTaken } from "@shared/dice";
 import PrimaryButton from "../components/PrimaryButton.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
 import { useRoom } from "./RoomSession.tsx";
 
+function taken(seatId: string, game: ReturnType<typeof useRoom>["room"]["game"]) {
+  if (game?.kind === "dice") return diceTaken(game, seatId);
+  if (game?.kind === "cards") return cardsTaken(game, seatId);
+  return 0;
+}
+
+function passed(seatId: string, game: ReturnType<typeof useRoom>["room"]["game"]) {
+  if (game?.kind === "dice") return dicePassed(game, seatId);
+  if (game?.kind === "cards") return cardsPassed(game, seatId);
+  return 0;
+}
+
 export default function ResultPage() {
   const { room, isHost, send } = useRoom();
-  const game = room.game?.kind === "dice" ? room.game : null;
+  const game = room.game;
 
   return (
     <Shell>
@@ -17,13 +30,13 @@ export default function ResultPage() {
 
       <ul className="mt-6 space-y-2">
         {room.players.map((p) => {
-          const taken = game ? sipsTaken(game, p.seatId) : 0;
-          const passed = game ? sipsPassed(game, p.seatId) : 0;
+          const n = taken(p.seatId, game);
+          const skipped = passed(p.seatId, game);
           return (
             <li key={p.seatId} className="flex min-h-12 items-center justify-between rounded-2xl bg-tavern-wood px-4">
               <span>{p.nickname}</span>
               <span className="text-sm text-tavern-foam/70">
-                {taken} 口{passed ? ` · 过 ${passed}` : ""}
+                {n} 口{skipped ? ` · 过 ${skipped}` : ""}
               </span>
             </li>
           );
@@ -32,7 +45,7 @@ export default function ResultPage() {
 
       {isHost ? (
         <div className="mt-8 space-y-3">
-          {room.gameId === "dice" ? (
+          {room.gameId === "dice" || room.gameId === "cards" ? (
             <PrimaryButton onClick={() => send({ type: "playAgain" })}>再来一局</PrimaryButton>
           ) : null}
           <button
