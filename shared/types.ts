@@ -1,8 +1,21 @@
 import type { GameId } from "./constants.ts";
+import type { DiceVariant } from "./dice-variants.ts";
+import type { LiarBid } from "./liar.ts";
+import type { SangongGuess } from "./sangong.ts";
+import type { YahtzeeCat } from "./yahtzee.ts";
 
 export type Phase = "lobby" | "playing" | "result";
 export type Penalty = "light" | "medium";
-export type DrinkReason = "min" | "pair" | "assign" | "hearts" | "clubs" | "spades" | "ace";
+export type DrinkReason =
+  | "min"
+  | "pair"
+  | "assign"
+  | "hearts"
+  | "clubs"
+  | "spades"
+  | "ace"
+  | "lose"
+  | "wrongGuess";
 export type DrinkStatus = "pending" | "taken" | "passed";
 export type DiceStage = "ready" | "rolled" | "waitingNext";
 export type CardsStage = "awaitDraw" | "revealed" | "awaitAce" | "awaitAssign" | "finished";
@@ -59,13 +72,86 @@ export interface CardsGamePublic {
   drinks: DrinkEvent[];
 }
 
+export interface LiarGamePublic {
+  kind: "liar";
+  round: number;
+  stage: "awaitBid" | "awaitCall" | "revealed" | "waitingNext";
+  turnSeatId: string;
+  bid: LiarBid | null;
+  bidSeatId: string | null;
+  hands: { seatId: string; faces: number[] | null }[];
+  revealed: boolean;
+  actualCount: number | null;
+  bidTrue: boolean | null;
+  drinks: DrinkEvent[];
+}
+
+export interface SangongGamePublic {
+  kind: "sangong";
+  round: number;
+  maxRounds: number;
+  stage: "guess" | "rolled" | "waitingNext";
+  guesses: Record<string, SangongGuess>;
+  rolls: { seatId: string; faces: number[]; label: string }[] | null;
+  minSeatIds: string[];
+  drinks: DrinkEvent[];
+}
+
+export interface PokerDiceGamePublic {
+  kind: "pokerDice";
+  stage: "turn" | "showdown" | "waitingNext";
+  turnSeatId: string;
+  rollsLeft: number;
+  players: { seatId: string; faces: number[]; locked: boolean; label: string }[];
+  minSeatIds: string[];
+  drinks: DrinkEvent[];
+}
+
+export interface YahtzeeGamePublic {
+  kind: "yahtzee";
+  turnSeatId: string;
+  faces: number[];
+  rollsLeft: number;
+  held: boolean[];
+  scores: Record<string, Partial<Record<YahtzeeCat, number>>>;
+  stage: "rolling" | "done";
+  drinks: DrinkEvent[];
+}
+
+export interface OddEvenGamePublic {
+  kind: "oddEven";
+  round: number;
+  maxRounds: number;
+  stage: "guess" | "rolled" | "waitingNext";
+  guesses: Record<string, "odd" | "even" | "skip">;
+  face: number | null;
+  drinks: DrinkEvent[];
+}
+
+export interface TasksGamePublic {
+  kind: "tasks";
+  turnSeatId: string;
+  stage: "ready" | "rolled";
+  face: number | null;
+  task: string | null;
+  done: Record<string, number>;
+  drinks: DrinkEvent[];
+}
+
 export type GamePublic =
   | DiceGamePublic
   | CardsGamePublic
+  | LiarGamePublic
+  | SangongGamePublic
+  | PokerDiceGamePublic
+  | YahtzeeGamePublic
+  | OddEvenGamePublic
+  | TasksGamePublic
   | { kind: "placeholder"; gameId: GameId };
 
 export interface RoomConfig {
   diceCount: number;
+  diceVariant: DiceVariant;
   penalty: Penalty;
 }
 
@@ -100,7 +186,16 @@ export type ClientMessage =
   | { type: "endGame" }
   | { type: "playAgain" }
   | { type: "drawCard" }
-  | { type: "chooseAce"; mode: "self" | "assign" };
+  | { type: "chooseAce"; mode: "self" | "assign" }
+  | { type: "setDiceVariant"; variant: DiceVariant }
+  | { type: "liarBid"; qty: number; face: number; zhai: boolean }
+  | { type: "liarOpen" }
+  | { type: "setGuess"; guess: "big" | "small" | "odd" | "even" | "skip" }
+  | { type: "reroll"; indices: number[] }
+  | { type: "lockHand" }
+  | { type: "holdDice"; held: boolean[] }
+  | { type: "scoreYahtzee"; cat: YahtzeeCat }
+  | { type: "completeTask"; passed: boolean };
 
 export type ServerMessage =
   | { type: "welcome"; seatId: string; isHost: boolean }

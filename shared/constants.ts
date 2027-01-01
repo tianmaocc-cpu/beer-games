@@ -15,13 +15,13 @@ export const GAME_IDS = ["dice", "cards", "mines"] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
 export const GAME_LABELS: Record<GameId, string> = {
-  dice: "摇骰子比大小",
+  dice: "摇骰子",
   cards: "抽牌花色任务",
   mines: "挖雷喝酒",
 };
 
 export const GAME_BLURBS: Record<GameId, string> = {
-  dice: "一起摇，最小喝、最大点人，对子全桌喝。",
+  dice: "比大小、大话骰、三公、梭哈、快艇、单双、任务盘。人多玩大话骰。",
   cards: "轮流抽牌，花色决定谁喝，人头牌加一口。",
   mines: "共用一盘，踩雷喝酒，不清盘淘汰。",
 };

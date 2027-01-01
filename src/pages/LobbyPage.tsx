@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import type { GameId } from "@shared/constants";
+import { DICE_VARIANT_LABELS } from "@shared/dice-variants";
 import DiceCountPicker from "../components/DiceCountPicker.tsx";
+import DiceVariantPicker from "../components/DiceVariantPicker.tsx";
 import GamePicker from "../components/GamePicker.tsx";
 import InvitePanel from "../components/InvitePanel.tsx";
 import PlayerList from "../components/PlayerList.tsx";
@@ -33,17 +35,26 @@ export default function LobbyPage() {
           isHost={isHost}
           onSelect={(gameId: GameId) => send({ type: "selectGame", gameId })}
         />
-        <DiceCountPicker
-          count={room.config.diceCount}
-          isHost={isHost}
-          onChange={(count) => send({ type: "setDiceCount", count })}
-        />
+        {room.gameId === "dice" ? (
+          <DiceVariantPicker
+            selected={room.config.diceVariant}
+            isHost={isHost}
+            onSelect={(variant) => send({ type: "setDiceVariant", variant })}
+          />
+        ) : null}
+        {room.gameId === "dice" && room.config.diceVariant === "compare" ? (
+          <DiceCountPicker
+            count={room.config.diceCount}
+            isHost={isHost}
+            onChange={(count) => send({ type: "setDiceCount", count })}
+          />
+        ) : null}
 
         {isHost ? (
           <PrimaryButton disabled={!canStart} onClick={() => send({ type: "start" })}>
             {canStart
               ? room.gameId === "dice"
-                ? "开始摇骰子"
+                ? `开始${DICE_VARIANT_LABELS[room.config.diceVariant]}`
                 : room.gameId === "cards"
                   ? "开始抽牌"
                   : "开始（玩法即将上桌）"

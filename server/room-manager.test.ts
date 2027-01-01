@@ -21,6 +21,7 @@ describe("RoomManager", () => {
     expect(grant.code).toHaveLength(4);
     const room = mgr.peek(grant.code);
     expect(room?.config.diceCount).toBe(DEFAULT_DICE_COUNT);
+    expect(room?.config.diceVariant).toBe("compare");
     expect(room?.players[0]?.nickname).toBe("小明");
     expect(room?.players[0]?.isHost).toBe(true);
     expect(room?.gameId).toBe("dice");
@@ -176,6 +177,29 @@ describe("RoomManager", () => {
     mgr.handle(host.code, host.seatId, { type: "resolveDrink", drinkId: drink!.id, passed: true });
     const next = mgr.peek(host.code)?.game;
     expect(next && next.kind === "cards" && next.turnSeatId).toBe(guest.seatId);
+  });
+
+  it("starts 大话骰 with private hands and only the current seat may bid", () => {
+    const mgr = new RoomManager();
+    const host = mgr.createRoom("房主");
+    const guest = mgr.joinRoom(host.code, "客人");
+    const hostSock = collect();
+    const guestSock = collect();
+    mgr.connect(host.code, host.seatToken, hostSock.send);
+    mgr.connect(host.code, guest.seatToken, guestSock.send);
+    mgr.handle(host.code, host.seatId, { type: "setDiceVariant", variant: "liar" });
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    const hostSnap = hostSock.messages.filter((m) => m.type === "snapshot").at(-1);
+    const guestSnap = guestSock.messages.filter((m) => m.type === "snapshot").at(-1);
+    const hostGame = hostSnap && hostSnap.type === "snapshot" ? hostSnap.room.game : null;
+    const guestGame = guestSnap && guestSnap.type === "snapshot" ? guestSnap.room.game : null;
+    expect(hostGame && hostGame.kind === "liar" && hostGame.hands[0]?.faces?.length).toBe(5);
+    expect(hostGame && hostGame.kind === "liar" && hostGame.hands[1]?.faces).toBeNull();
+    expect(guestGame && guestGame.kind === "liar" && guestGame.hands[1]?.faces?.length).toBe(5);
+    expect(guestGame && guestGame.kind === "liar" && guestGame.hands[0]?.faces).toBeNull();
+    expect(() => mgr.handle(host.code, guest.seatId, { type: "liarBid", qty: 2, face: 3, zhai: false })).toThrow(
+      AppError,
+    );
   });
 
   it("transfers host after the host has been gone long enough", () => {
