@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MinesCellPublic, MinesGamePublic, PlayerPublic } from "@shared/types";
 import DrinkPanel from "../components/DrinkPanel.tsx";
+import HostEndGame from "../components/HostEndGame.tsx";
 import PrimaryButton from "../components/PrimaryButton.tsx";
 import SafetyNote from "../components/SafetyNote.tsx";
 import Shell from "../components/Shell.tsx";
@@ -112,15 +113,7 @@ export default function MinesPlayPage() {
         onResolve={(drinkId, passed) => send({ type: "resolveDrink", drinkId, passed })}
       />
 
-      {isHost ? (
-        <button
-          type="button"
-          className="mt-4 min-h-12 w-full text-sm text-tavern-foam/50"
-          onClick={() => send({ type: "endGame" })}
-        >
-          结束这局，去结算
-        </button>
-      ) : null}
+      {isHost ? <HostEndGame onEnd={() => send({ type: "endGame" })} /> : null}
 
       {error ? <p className="mt-3 text-sm text-tavern-amber">{error}</p> : null}
       <div className="mt-auto pt-8">

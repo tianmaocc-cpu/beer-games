@@ -1,14 +1,29 @@
+import { useState } from "react";
+import { SAFETY_COPY } from "@shared/constants";
+
 export default function SafetyNote({ compact = false }: { compact?: boolean }) {
-  if (compact) {
-    return (
-      <p className="text-center text-xs leading-5 text-tavern-foam/60">
-        适量饮酒。不想喝可以过，换成喝水或趣味惩罚也行。
-      </p>
-    );
-  }
+  const [open, setOpen] = useState(false);
+
   return (
-    <div className="rounded-2xl border border-tavern-foam/15 bg-tavern-wood/80 px-4 py-3 text-sm leading-6 text-tavern-foam/80">
-      适量饮酒，玩得开心就好。默认一口；随时可以「过」，用水或别的惩罚代替。别劝酒、别灌醉。
+    <div className={compact ? "text-center" : "rounded-2xl border border-tavern-foam/15 bg-tavern-wood/80 px-4 py-3"}>
+      <p className={`text-sm leading-6 text-tavern-foam/${compact ? "60" : "80"} ${compact ? "text-xs leading-5" : ""}`}>
+        {compact ? SAFETY_COPY.short : SAFETY_COPY.body}
+      </p>
+      <button
+        type="button"
+        className="mt-2 min-h-12 px-3 text-sm text-tavern-gold"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        {open ? "收起安全说明" : "安全饮酒"}
+      </button>
+      {open ? (
+        <ul className="mt-2 space-y-2 text-left text-sm leading-6 text-tavern-foam/75">
+          {SAFETY_COPY.details.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
