@@ -57,13 +57,13 @@ export default function RoomSession({
 
   useEffect(() => {
     if (!room) return;
-    const inPlay = location.pathname.endsWith("/play");
-    if (room.phase === "playing" && !inPlay) {
-      navigate(`/r/${room.code}/play`, { replace: true });
-    }
-    if (room.phase !== "playing" && inPlay) {
-      navigate(`/r/${room.code}`, { replace: true });
-    }
+    const path = location.pathname;
+    const play = `/r/${room.code}/play`;
+    const result = `/r/${room.code}/result`;
+    const lobby = `/r/${room.code}`;
+    if (room.phase === "playing" && path !== play) navigate(play, { replace: true });
+    if (room.phase === "result" && path !== result) navigate(result, { replace: true });
+    if (room.phase === "lobby" && path !== lobby) navigate(lobby, { replace: true });
   }, [room, location.pathname, navigate]);
 
   const value = useMemo<RoomContextValue | null>(() => {

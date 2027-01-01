@@ -2,6 +2,42 @@ import type { GameId } from "./constants.ts";
 
 export type Phase = "lobby" | "playing" | "result";
 export type Penalty = "light" | "medium";
+export type DrinkReason = "min" | "pair" | "assign";
+export type DrinkStatus = "pending" | "taken" | "passed";
+export type DiceStage = "ready" | "rolled" | "waitingNext";
+
+export interface DiceRoll {
+  seatId: string;
+  faces: number[];
+  total: number;
+  isPair: boolean;
+}
+
+export interface DrinkEvent {
+  id: string;
+  round: number;
+  seatId: string;
+  sips: number;
+  reason: DrinkReason;
+  fromSeatId?: string;
+  status: DrinkStatus;
+}
+
+export interface DiceGamePublic {
+  kind: "dice";
+  round: number;
+  maxRounds: number;
+  diceCount: number;
+  stage: DiceStage;
+  rolls: DiceRoll[] | null;
+  minSeatIds: string[];
+  maxSeatIds: string[];
+  pairSeatIds: string[];
+  pendingAssign: string[];
+  drinks: DrinkEvent[];
+}
+
+export type GamePublic = DiceGamePublic | { kind: "placeholder"; gameId: GameId };
 
 export interface RoomConfig {
   diceCount: number;
@@ -23,6 +59,7 @@ export interface RoomPublic {
   players: PlayerPublic[];
   maxPlayers: number;
   minPlayersToStart: number;
+  game: GamePublic | null;
 }
 
 export type ClientMessage =
@@ -30,7 +67,13 @@ export type ClientMessage =
   | { type: "setDiceCount"; count: number }
   | { type: "selectGame"; gameId: GameId }
   | { type: "start" }
-  | { type: "returnToLobby" };
+  | { type: "returnToLobby" }
+  | { type: "rollRound" }
+  | { type: "assignDrink"; targetSeatId: string }
+  | { type: "resolveDrink"; drinkId: string; passed: boolean }
+  | { type: "nextRound" }
+  | { type: "endGame" }
+  | { type: "playAgain" };
 
 export type ServerMessage =
   | { type: "welcome"; seatId: string; isHost: boolean }

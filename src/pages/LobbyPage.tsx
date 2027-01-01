@@ -41,7 +41,11 @@ export default function LobbyPage() {
 
         {isHost ? (
           <PrimaryButton disabled={!canStart} onClick={() => send({ type: "start" })}>
-            {canStart ? "开始（玩法即将上桌）" : `再等 ${room.minPlayersToStart - room.players.length} 人`}
+            {canStart
+              ? room.gameId === "dice"
+                ? "开始摇骰子"
+                : "开始（玩法即将上桌）"
+              : `再等 ${room.minPlayersToStart - room.players.length} 人`}
           </PrimaryButton>
         ) : (
           <p className="rounded-2xl bg-tavern-wood px-4 py-3 text-center text-sm text-tavern-foam/70">
