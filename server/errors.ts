@@ -22,4 +22,13 @@ export const Errors = {
   invalidGame: () => new AppError("INVALID_GAME", "没有这个游戏。"),
   notInLobby: () => new AppError("NOT_IN_LOBBY", "现在不在大厅，开不了这步。"),
   notPlaying: () => new AppError("NOT_PLAYING", "现在没在玩，回大厅看看。"),
+  alreadyRolled: () => new AppError("ALREADY_ROLLED", "这一轮已经摇过了。"),
+  notYourAssign: () => new AppError("NOT_YOUR_ASSIGN", "现在轮不到你点人。"),
+  invalidTarget: () => new AppError("INVALID_TARGET", "桌上没这个人。"),
+  drinkNotFound: () => new AppError("DRINK_NOT_FOUND", "这口对不上。"),
+  drinkSettled: () => new AppError("DRINK_SETTLED", "这口已经记过了。"),
+  notYourDrink: () => new AppError("NOT_YOUR_DRINK", "这口不是你的，过或喝只有本人或房主能点。"),
+  roundNotDone: () => new AppError("ROUND_NOT_DONE", "这轮的酒还没记完。"),
+  gameFinished: () => new AppError("GAME_FINISHED", "这局已经打完了。"),
+  wrongGame: () => new AppError("WRONG_GAME", "现在不是在玩这个。"),
 };

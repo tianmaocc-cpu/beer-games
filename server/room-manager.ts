@@ -14,12 +14,22 @@ import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from "../shared/
 import { isValidNickname, nicknameError, normalizeNickname } from "../shared/nickname.ts";
 import type {
   ClientMessage,
+  GamePublic,
   PlayerPublic,
   RoomConfig,
   RoomPublic,
   ServerMessage,
 } from "../shared/types.ts";
-import { AppError, Errors } from "./errors.ts";
+import {
+  advanceRound,
+  assignDrink,
+  createDiceGame,
+  resolveDrink,
+  rollDiceRound,
+  shouldFinish,
+  type RandomInt,
+} from "./dice-runtime.ts";
+import { Errors } from "./errors.ts";
 
 export type Sender = (msg: ServerMessage) => void;
 
@@ -39,6 +49,7 @@ interface RoomInternal {
   phase: RoomPublic["phase"];
   gameId: GameId;
   config: RoomConfig;
+  game: GamePublic | null;
   players: Map<string, PlayerInternal>;
   createdAt: number;
   lastActiveAt: number;
@@ -58,6 +69,10 @@ function newSeatId(): string {
   return randomBytes(5).toString("hex");
 }
 
+function defaultRandomInt(maxExclusive: number): number {
+  return randomBytes(4).readUInt32BE(0) % maxExclusive;
+}
+
 export class RoomManager {
   private rooms = new Map<string, RoomInternal>();
 
@@ -65,6 +80,7 @@ export class RoomManager {
     private readonly now: () => number = Date.now,
     private readonly idleMs = ROOM_IDLE_MS,
     private readonly hostTransferMs = HOST_TRANSFER_MS,
+    private readonly randomInt: RandomInt = defaultRandomInt,
   ) {}
 
   createRoom(nicknameRaw: string): SeatGrant {
@@ -87,6 +103,7 @@ export class RoomManager {
       phase: "lobby",
       gameId: "dice",
       config: { diceCount: DEFAULT_DICE_COUNT, penalty: "light" },
+      game: null,
       players: new Map([[seatId, player]]),
       createdAt: t,
       lastActiveAt: t,
@@ -200,12 +217,72 @@ export class RoomManager {
           throw Errors.needMorePlayers(MIN_PLAYERS_TO_START);
         }
         room.phase = "playing";
+        room.game =
+          room.gameId === "dice"
+            ? createDiceGame(room.config.diceCount)
+            : { kind: "placeholder", gameId: room.gameId };
         this.broadcast(room);
         return;
       case "returnToLobby":
         this.assertHost(room, seatId);
         if (room.phase === "lobby") return;
         room.phase = "lobby";
+        room.game = null;
+        this.broadcast(room);
+        return;
+      case "rollRound":
+        this.assertPlaying(room);
+        room.game = this.requireDice(room);
+        room.game = rollDiceRound(room.game, [...room.players.keys()], this.randomInt, newId);
+        this.broadcast(room);
+        return;
+      case "assignDrink":
+        this.assertPlaying(room);
+        room.game = this.requireDice(room);
+        room.game = assignDrink(
+          room.game,
+          seatId,
+          message.targetSeatId,
+          new Set(room.players.keys()),
+          newId,
+        );
+        this.broadcast(room);
+        return;
+      case "resolveDrink":
+        this.assertPlaying(room);
+        room.game = this.requireDice(room);
+        room.game = resolveDrink(
+          room.game,
+          message.drinkId,
+          message.passed,
+          seatId,
+          room.hostSeatId === seatId,
+        );
+        this.broadcast(room);
+        return;
+      case "nextRound":
+        this.assertPlaying(room);
+        room.game = this.requireDice(room);
+        if (shouldFinish(room.game)) {
+          room.phase = "result";
+          this.broadcast(room);
+          return;
+        }
+        room.game = advanceRound(room.game);
+        this.broadcast(room);
+        return;
+      case "endGame":
+        this.assertHost(room, seatId);
+        this.assertPlaying(room);
+        room.phase = "result";
+        this.broadcast(room);
+        return;
+      case "playAgain":
+        this.assertHost(room, seatId);
+        if (room.phase !== "result" && room.phase !== "playing") throw Errors.notPlaying();
+        if (room.gameId !== "dice") throw Errors.wrongGame();
+        room.phase = "playing";
+        room.game = createDiceGame(room.config.diceCount);
         this.broadcast(room);
         return;
       default:
@@ -278,6 +355,15 @@ export class RoomManager {
     if (room.phase !== "lobby") throw Errors.notInLobby();
   }
 
+  private assertPlaying(room: RoomInternal): void {
+    if (room.phase !== "playing") throw Errors.notPlaying();
+  }
+
+  private requireDice(room: RoomInternal): Extract<GamePublic, { kind: "dice" }> {
+    if (!room.game || room.game.kind !== "dice") throw Errors.wrongGame();
+    return room.game;
+  }
+
   private touch(room: RoomInternal): void {
     room.lastActiveAt = this.now();
   }
@@ -299,6 +385,7 @@ export class RoomManager {
       players,
       maxPlayers: MAX_PLAYERS,
       minPlayersToStart: MIN_PLAYERS_TO_START,
+      game: room.game,
     };
   }
 

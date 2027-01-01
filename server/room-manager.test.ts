@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DICE_COUNT, HOST_TRANSFER_MS, MAX_PLAYERS } from "../shared/constants.ts";
+import {
+  DEFAULT_DICE_COUNT,
+  HOST_TRANSFER_MS,
+  MAX_PLAYERS,
+  ROOM_IDLE_MS,
+} from "../shared/constants.ts";
 import { AppError } from "./errors.ts";
 import { RoomManager, type Sender } from "./room-manager.ts";
 import type { ServerMessage } from "../shared/types.ts";
@@ -98,9 +103,51 @@ describe("RoomManager", () => {
     mgr.handle(host.code, host.seatId, { type: "start" });
     expect(mgr.peek(host.code)?.phase).toBe("playing");
     expect(mgr.peek(host.code)?.gameId).toBe("mines");
+    expect(mgr.peek(host.code)?.game).toEqual({ kind: "placeholder", gameId: "mines" });
     expect(() => mgr.joinRoom(host.code, "黄牛")).toThrow(AppError);
     mgr.handle(host.code, host.seatId, { type: "returnToLobby" });
     expect(mgr.peek(host.code)?.phase).toBe("lobby");
+    expect(mgr.peek(host.code)?.game).toBeNull();
+  });
+
+  it("plays a dice round using the host dice count: min drinks, max assigns, 过 skips", () => {
+    const faces = [0, 1, 4, 5];
+    let i = 0;
+    const mgr = new RoomManager(Date.now, ROOM_IDLE_MS, HOST_TRANSFER_MS, () => faces[i++] ?? 0);
+    const host = mgr.createRoom("小");
+    const guest = mgr.joinRoom(host.code, "大");
+    mgr.handle(host.code, host.seatId, { type: "setDiceCount", count: 2 });
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    const started = mgr.peek(host.code)?.game;
+    expect(started && started.kind === "dice" && started.diceCount).toBe(2);
+    mgr.handle(host.code, host.seatId, { type: "rollRound" });
+    const rolled = mgr.peek(host.code)?.game;
+    expect(rolled && rolled.kind === "dice" && rolled.stage).toBe("rolled");
+    expect(rolled && rolled.kind === "dice" && rolled.minSeatIds).toEqual([host.seatId]);
+    expect(rolled && rolled.kind === "dice" && rolled.maxSeatIds).toEqual([guest.seatId]);
+    const minDrink =
+      rolled && rolled.kind === "dice" ? rolled.drinks.find((d) => d.reason === "min") : undefined;
+    expect(minDrink?.seatId).toBe(host.seatId);
+
+    mgr.handle(host.code, guest.seatId, { type: "assignDrink", targetSeatId: host.seatId });
+    mgr.handle(host.code, host.seatId, { type: "resolveDrink", drinkId: minDrink!.id, passed: true });
+    const after = mgr.peek(host.code)?.game;
+    const assigned =
+      after && after.kind === "dice" ? after.drinks.find((d) => d.reason === "assign") : undefined;
+    expect(assigned?.seatId).toBe(host.seatId);
+    mgr.handle(host.code, host.seatId, { type: "resolveDrink", drinkId: assigned!.id, passed: false });
+    const done = mgr.peek(host.code)?.game;
+    expect(done && done.kind === "dice" && done.stage).toBe("waitingNext");
+  });
+
+  it("freezes dice count from lobby config when the round starts", () => {
+    const mgr = new RoomManager();
+    const host = mgr.createRoom("房主");
+    mgr.joinRoom(host.code, "客人");
+    mgr.handle(host.code, host.seatId, { type: "setDiceCount", count: 5 });
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    const game = mgr.peek(host.code)?.game;
+    expect(game && game.kind === "dice" && game.diceCount).toBe(5);
   });
 
   it("transfers host after the host has been gone long enough", () => {
