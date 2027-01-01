@@ -150,6 +150,34 @@ describe("RoomManager", () => {
     expect(game && game.kind === "dice" && game.diceCount).toBe(5);
   });
 
+  it("starts a cards game with a 52-card deck and only the current seat may draw", () => {
+    const mgr = new RoomManager(Date.now, ROOM_IDLE_MS, HOST_TRANSFER_MS, () => 0);
+    const host = mgr.createRoom("房主");
+    const guest = mgr.joinRoom(host.code, "客人");
+    mgr.handle(host.code, host.seatId, { type: "selectGame", gameId: "cards" });
+    mgr.handle(host.code, host.seatId, { type: "start" });
+    const started = mgr.peek(host.code)?.game;
+    expect(started && started.kind === "cards" && started.remaining).toBe(52);
+    expect(started && started.kind === "cards" && started.turnSeatId).toBe(host.seatId);
+    expect(started && started.kind === "cards" && started.stage).toBe("awaitDraw");
+
+    expect(() => mgr.handle(host.code, guest.seatId, { type: "drawCard" })).toThrow(AppError);
+    mgr.handle(host.code, host.seatId, { type: "drawCard" });
+    const drawn = mgr.peek(host.code)?.game;
+    expect(drawn && drawn.kind === "cards" && drawn.remaining).toBe(51);
+    expect(drawn && drawn.kind === "cards" && drawn.lastCard?.rank).toBe(1);
+    expect(drawn && drawn.kind === "cards" && drawn.stage).toBe("awaitAce");
+
+    mgr.handle(host.code, host.seatId, { type: "chooseAce", mode: "self" });
+    const ace = mgr.peek(host.code)?.game;
+    const drink =
+      ace && ace.kind === "cards" ? ace.drinks.find((d) => d.reason === "ace") : undefined;
+    expect(drink?.sips).toBe(2);
+    mgr.handle(host.code, host.seatId, { type: "resolveDrink", drinkId: drink!.id, passed: true });
+    const next = mgr.peek(host.code)?.game;
+    expect(next && next.kind === "cards" && next.turnSeatId).toBe(guest.seatId);
+  });
+
   it("transfers host after the host has been gone long enough", () => {
     let now = 1_000;
     const mgr = new RoomManager(() => now);

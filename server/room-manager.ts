@@ -20,6 +20,8 @@ import type {
   RoomPublic,
   ServerMessage,
 } from "../shared/types.ts";
+import { fullDeck, shuffleDeck } from "../shared/cards.ts";
+import type { Card } from "../shared/cards.ts";
 import {
   advanceRound,
   assignDrink,
@@ -29,6 +31,14 @@ import {
   shouldFinish,
   type RandomInt,
 } from "./dice-runtime.ts";
+import {
+  assignCardDrink,
+  chooseAce,
+  createCardsGame,
+  drawCard,
+  resolveCardDrink,
+  shouldFinishCards,
+} from "./cards-runtime.ts";
 import { Errors } from "./errors.ts";
 
 export type Sender = (msg: ServerMessage) => void;
@@ -50,6 +60,7 @@ interface RoomInternal {
   gameId: GameId;
   config: RoomConfig;
   game: GamePublic | null;
+  cardsDeck: Card[] | null;
   players: Map<string, PlayerInternal>;
   createdAt: number;
   lastActiveAt: number;
@@ -104,6 +115,7 @@ export class RoomManager {
       gameId: "dice",
       config: { diceCount: DEFAULT_DICE_COUNT, penalty: "light" },
       game: null,
+      cardsDeck: null,
       players: new Map([[seatId, player]]),
       createdAt: t,
       lastActiveAt: t,
@@ -217,10 +229,7 @@ export class RoomManager {
           throw Errors.needMorePlayers(MIN_PLAYERS_TO_START);
         }
         room.phase = "playing";
-        room.game =
-          room.gameId === "dice"
-            ? createDiceGame(room.config.diceCount)
-            : { kind: "placeholder", gameId: room.gameId };
+        this.beginGame(room);
         this.broadcast(room);
         return;
       case "returnToLobby":
@@ -228,6 +237,7 @@ export class RoomManager {
         if (room.phase === "lobby") return;
         room.phase = "lobby";
         room.game = null;
+        room.cardsDeck = null;
         this.broadcast(room);
         return;
       case "rollRound":
@@ -238,26 +248,72 @@ export class RoomManager {
         return;
       case "assignDrink":
         this.assertPlaying(room);
-        room.game = this.requireDice(room);
-        room.game = assignDrink(
-          room.game,
-          seatId,
-          message.targetSeatId,
-          new Set(room.players.keys()),
-          newId,
-        );
+        if (room.game?.kind === "cards") {
+          room.game = assignCardDrink(
+            this.requireCards(room),
+            seatId,
+            message.targetSeatId,
+            new Set(room.players.keys()),
+            newId,
+            this.seatOrder(room),
+          );
+          this.maybeFinishCards(room);
+        } else {
+          room.game = assignDrink(
+            this.requireDice(room),
+            seatId,
+            message.targetSeatId,
+            new Set(room.players.keys()),
+            newId,
+          );
+        }
         this.broadcast(room);
         return;
       case "resolveDrink":
         this.assertPlaying(room);
-        room.game = this.requireDice(room);
-        room.game = resolveDrink(
-          room.game,
-          message.drinkId,
-          message.passed,
+        if (room.game?.kind === "cards") {
+          room.game = resolveCardDrink(
+            this.requireCards(room),
+            message.drinkId,
+            message.passed,
+            seatId,
+            room.hostSeatId === seatId,
+            this.seatOrder(room),
+          );
+          this.maybeFinishCards(room);
+        } else {
+          room.game = resolveDrink(
+            this.requireDice(room),
+            message.drinkId,
+            message.passed,
+            seatId,
+            room.hostSeatId === seatId,
+          );
+        }
+        this.broadcast(room);
+        return;
+      case "drawCard":
+        this.assertPlaying(room);
+        {
+          const cards = this.requireCards(room);
+          const deck = room.cardsDeck ?? [];
+          const drawn = drawCard(cards, deck, seatId, this.seatOrder(room), newId);
+          room.game = drawn.game;
+          room.cardsDeck = drawn.deck;
+          this.maybeFinishCards(room);
+        }
+        this.broadcast(room);
+        return;
+      case "chooseAce":
+        this.assertPlaying(room);
+        room.game = chooseAce(
+          this.requireCards(room),
           seatId,
-          room.hostSeatId === seatId,
+          message.mode,
+          newId,
+          this.seatOrder(room),
         );
+        this.maybeFinishCards(room);
         this.broadcast(room);
         return;
       case "nextRound":
@@ -280,9 +336,9 @@ export class RoomManager {
       case "playAgain":
         this.assertHost(room, seatId);
         if (room.phase !== "result" && room.phase !== "playing") throw Errors.notPlaying();
-        if (room.gameId !== "dice") throw Errors.wrongGame();
+        if (room.gameId !== "dice" && room.gameId !== "cards") throw Errors.wrongGame();
         room.phase = "playing";
-        room.game = createDiceGame(room.config.diceCount);
+        this.beginGame(room);
         this.broadcast(room);
         return;
       default:
@@ -362,6 +418,40 @@ export class RoomManager {
   private requireDice(room: RoomInternal): Extract<GamePublic, { kind: "dice" }> {
     if (!room.game || room.game.kind !== "dice") throw Errors.wrongGame();
     return room.game;
+  }
+
+  private requireCards(room: RoomInternal): Extract<GamePublic, { kind: "cards" }> {
+    if (!room.game || room.game.kind !== "cards") throw Errors.wrongGame();
+    return room.game;
+  }
+
+  private seatOrder(room: RoomInternal): string[] {
+    return [...room.players.values()]
+      .sort((a, b) => a.joinedAt - b.joinedAt)
+      .map((p) => p.seatId);
+  }
+
+  private beginGame(room: RoomInternal): void {
+    if (room.gameId === "dice") {
+      room.cardsDeck = null;
+      room.game = createDiceGame(room.config.diceCount);
+      return;
+    }
+    if (room.gameId === "cards") {
+      room.cardsDeck = shuffleDeck(fullDeck(), this.randomInt);
+      const first = this.seatOrder(room)[0];
+      if (!first) throw Errors.needMorePlayers(MIN_PLAYERS_TO_START);
+      room.game = createCardsGame(first, room.cardsDeck.length);
+      return;
+    }
+    room.cardsDeck = null;
+    room.game = { kind: "placeholder", gameId: room.gameId };
+  }
+
+  private maybeFinishCards(room: RoomInternal): void {
+    if (room.game?.kind === "cards" && shouldFinishCards(room.game)) {
+      room.phase = "result";
+    }
   }
 
   private touch(room: RoomInternal): void {

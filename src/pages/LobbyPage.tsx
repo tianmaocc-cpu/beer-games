@@ -44,7 +44,9 @@ export default function LobbyPage() {
             {canStart
               ? room.gameId === "dice"
                 ? "开始摇骰子"
-                : "开始（玩法即将上桌）"
+                : room.gameId === "cards"
+                  ? "开始抽牌"
+                  : "开始（玩法即将上桌）"
               : `再等 ${room.minPlayersToStart - room.players.length} 人`}
           </PrimaryButton>
         ) : (

@@ -2,9 +2,12 @@ import type { GameId } from "./constants.ts";
 
 export type Phase = "lobby" | "playing" | "result";
 export type Penalty = "light" | "medium";
-export type DrinkReason = "min" | "pair" | "assign";
+export type DrinkReason = "min" | "pair" | "assign" | "hearts" | "clubs" | "spades" | "ace";
 export type DrinkStatus = "pending" | "taken" | "passed";
 export type DiceStage = "ready" | "rolled" | "waitingNext";
+export type CardsStage = "awaitDraw" | "revealed" | "awaitAce" | "awaitAssign" | "finished";
+export type CardSuit = "hearts" | "diamonds" | "clubs" | "spades";
+export type CardRank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 
 export interface DiceRoll {
   seatId: string;
@@ -37,7 +40,29 @@ export interface DiceGamePublic {
   drinks: DrinkEvent[];
 }
 
-export type GamePublic = DiceGamePublic | { kind: "placeholder"; gameId: GameId };
+export interface DrawnCard {
+  suit: CardSuit;
+  rank: CardRank;
+  drawerSeatId: string;
+}
+
+export interface CardsGamePublic {
+  kind: "cards";
+  turnSeatId: string;
+  remaining: number;
+  drawnCount: number;
+  stage: CardsStage;
+  lastCard: DrawnCard | null;
+  assignNeeded: number;
+  assignFromSeatId: string | null;
+  assignedSeatIds: string[];
+  drinks: DrinkEvent[];
+}
+
+export type GamePublic =
+  | DiceGamePublic
+  | CardsGamePublic
+  | { kind: "placeholder"; gameId: GameId };
 
 export interface RoomConfig {
   diceCount: number;
@@ -73,7 +98,9 @@ export type ClientMessage =
   | { type: "resolveDrink"; drinkId: string; passed: boolean }
   | { type: "nextRound" }
   | { type: "endGame" }
-  | { type: "playAgain" };
+  | { type: "playAgain" }
+  | { type: "drawCard" }
+  | { type: "chooseAce"; mode: "self" | "assign" };
 
 export type ServerMessage =
   | { type: "welcome"; seatId: string; isHost: boolean }
