@@ -1,5 +1,23 @@
-import type { ClientMessage, ServerMessage } from "@shared/types";
-import { wsUrl } from "./api.ts";
+import { ROOM_POLL_MS } from "@shared/constants";
+import type { ClientMessage, RoomPublic, ServerMessage } from "@shared/types";
+
+type LiveOk = {
+  ok: true;
+  seatId: string;
+  isHost: boolean;
+  room: RoomPublic;
+};
+
+type LiveErr = { ok: false; error: string; message: string };
+
+async function postLive(path: string, body: unknown): Promise<LiveOk | LiveErr> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return (await res.json()) as LiveOk | LiveErr;
+}
 
 export function connectRoomSocket(
   code: string,
@@ -8,50 +26,47 @@ export function connectRoomSocket(
   onStatus?: (status: "open" | "closed") => void,
 ): { send: (msg: ClientMessage) => void; close: () => void } {
   let closed = false;
-  let ws: WebSocket | null = null;
-  let pingTimer: number | undefined;
-  let retryTimer: number | undefined;
-  let delay = 600;
+  let timer: number | undefined;
+  let delay = ROOM_POLL_MS;
+  const syncPath = `/api/rooms/${encodeURIComponent(code)}/sync`;
+  const actionPath = `/api/rooms/${encodeURIComponent(code)}/action`;
 
-  const open = () => {
-    if (closed) return;
-    ws = new WebSocket(wsUrl(code, seatToken));
-    ws.onmessage = (evt) => {
-      try {
-        onMessage(JSON.parse(String(evt.data)) as ServerMessage);
-      } catch {
-        /* ignore malformed */
-      }
-    };
-    ws.onopen = () => {
-      delay = 600;
-      onStatus?.("open");
-      if (pingTimer) window.clearInterval(pingTimer);
-      pingTimer = window.setInterval(() => {
-        if (ws?.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: "ping" } satisfies ClientMessage));
-        }
-      }, 12000);
-    };
-    ws.onclose = () => {
-      onStatus?.("closed");
-      if (closed) return;
-      retryTimer = window.setTimeout(open, delay);
-      delay = Math.min(delay * 1.6, 8000);
-    };
+  const apply = (data: LiveOk | LiveErr) => {
+    if (!data || typeof data !== "object") return;
+    if ("ok" in data && data.ok === false) {
+      onMessage({ type: "error", code: data.error, message: data.message });
+      return;
+    }
+    onStatus?.("open");
+    onMessage({ type: "welcome", seatId: data.seatId, isHost: data.isHost });
+    onMessage({ type: "snapshot", room: data.room });
   };
 
-  open();
+  const poll = async () => {
+    if (closed) return;
+    try {
+      const data = await postLive(syncPath, { seatToken });
+      delay = ROOM_POLL_MS;
+      apply(data);
+    } catch {
+      onStatus?.("closed");
+      delay = Math.min(delay * 1.6, 8000);
+    }
+    if (!closed) timer = window.setTimeout(() => void poll(), delay);
+  };
+
+  void poll();
 
   return {
     send(msg) {
-      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+      if (closed || msg.type === "ping") return;
+      void postLive(actionPath, { seatToken, message: msg })
+        .then(apply)
+        .catch(() => onStatus?.("closed"));
     },
     close() {
       closed = true;
-      if (pingTimer) window.clearInterval(pingTimer);
-      if (retryTimer) window.clearTimeout(retryTimer);
-      ws?.close();
+      if (timer) window.clearTimeout(timer);
     },
   };
 }

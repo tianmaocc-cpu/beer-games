@@ -8,6 +8,7 @@ import {
   MIN_DICE,
   MIN_PLAYERS_TO_START,
   ROOM_IDLE_MS,
+  SEAT_STALE_MS,
   type GameId,
 } from "../shared/constants.ts";
 import { isDiceVariant } from "../shared/dice-variants.ts";
@@ -114,6 +115,50 @@ export interface SeatGrant {
   seatToken: string;
 }
 
+export interface RoomRecord {
+  code: string;
+  hostSeatId: string;
+  phase: RoomPublic["phase"];
+  gameId: GameId;
+  config: RoomConfig;
+  game: GamePublic | null;
+  cardsDeck: Card[] | null;
+  mines: MinesSecrets | null;
+  players: Array<{
+    seatId: string;
+    nickname: string;
+    seatToken: string;
+    connected: boolean;
+    lastSeen: number;
+    joinedAt: number;
+  }>;
+  createdAt: number;
+  lastActiveAt: number;
+}
+
+function toRecord(room: RoomInternal): RoomRecord {
+  return {
+    code: room.code,
+    hostSeatId: room.hostSeatId,
+    phase: room.phase,
+    gameId: room.gameId,
+    config: { ...room.config },
+    game: room.game ? structuredClone(room.game) : null,
+    cardsDeck: room.cardsDeck ? structuredClone(room.cardsDeck) : null,
+    mines: room.mines ? structuredClone(room.mines) : null,
+    players: [...room.players.values()].map((p) => ({
+      seatId: p.seatId,
+      nickname: p.nickname,
+      seatToken: p.seatToken,
+      connected: p.connected,
+      lastSeen: p.lastSeen,
+      joinedAt: p.joinedAt,
+    })),
+    createdAt: room.createdAt,
+    lastActiveAt: room.lastActiveAt,
+  };
+}
+
 function newId(bytes = 9): string {
   return randomBytes(bytes).toString("base64url");
 }
@@ -134,7 +179,21 @@ export class RoomManager {
     private readonly idleMs = ROOM_IDLE_MS,
     private readonly hostTransferMs = HOST_TRANSFER_MS,
     private readonly randomInt: RandomInt = defaultRandomInt,
+    private readonly staleMs = SEAT_STALE_MS,
   ) {}
+
+  static hydrate(
+    record: RoomRecord,
+    now?: () => number,
+    idleMs?: number,
+    hostTransferMs?: number,
+    randomInt?: RandomInt,
+    staleMs?: number,
+  ): RoomManager {
+    const mgr = new RoomManager(now, idleMs, hostTransferMs, randomInt, staleMs);
+    mgr.importRoom(record);
+    return mgr;
+  }
 
   createRoom(nicknameRaw: string): SeatGrant {
     const nickname = this.requireNickname(nicknameRaw);
@@ -484,12 +543,71 @@ export class RoomManager {
         this.rooms.delete(room.code);
         continue;
       }
+      for (const player of room.players.values()) {
+        if (player.send) continue;
+        if (player.connected && t - player.lastSeen > this.staleMs) {
+          player.connected = false;
+        }
+      }
       this.maybeTransferHost(room, t);
     }
   }
 
   roomCount(): number {
     return this.rooms.size;
+  }
+
+  exportRoom(codeRaw: string): RoomRecord | null {
+    const room = this.rooms.get(normalizeRoomCode(codeRaw));
+    return room ? toRecord(room) : null;
+  }
+
+  importRoom(record: RoomRecord): void {
+    const players = new Map<string, PlayerInternal>();
+    for (const p of record.players) {
+      players.set(p.seatId, { ...p });
+    }
+    this.rooms.set(record.code, {
+      code: record.code,
+      hostSeatId: record.hostSeatId,
+      phase: record.phase,
+      gameId: record.gameId,
+      config: { ...record.config },
+      game: record.game ? structuredClone(record.game) : null,
+      cardsDeck: record.cardsDeck ? structuredClone(record.cardsDeck) : null,
+      mines: record.mines ? structuredClone(record.mines) : null,
+      players,
+      createdAt: record.createdAt,
+      lastActiveAt: record.lastActiveAt,
+    });
+  }
+
+  dropRoom(codeRaw: string): void {
+    this.rooms.delete(normalizeRoomCode(codeRaw));
+  }
+
+  heartbeat(codeRaw: string, seatId: string): void {
+    const room = this.requireRoom(codeRaw);
+    const player = room.players.get(seatId);
+    if (!player) throw Errors.invalidToken();
+    player.connected = true;
+    player.lastSeen = this.now();
+    this.touch(room);
+  }
+
+  snapshotFor(codeRaw: string, seatToken: string): {
+    seatId: string;
+    isHost: boolean;
+    room: RoomPublic;
+  } {
+    const room = this.requireRoom(codeRaw);
+    const player = this.findByToken(room, seatToken);
+    if (!player) throw Errors.invalidToken();
+    return {
+      seatId: player.seatId,
+      isHost: room.hostSeatId === player.seatId,
+      room: this.toPublic(room, player.seatId),
+    };
   }
 
   private maybeTransferHost(room: RoomInternal, t: number): void {

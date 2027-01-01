@@ -7,6 +7,10 @@ export const ROOM_CODE_LENGTH = 4;
 export const NICKNAME_MAX_LENGTH = 12;
 export const ROOM_IDLE_MS = 45 * 60 * 1000;
 export const HOST_TRANSFER_MS = 60 * 1000;
+/** 轮询心跳超时后视为掉线；仍占座。 */
+export const SEAT_STALE_MS = 8_000;
+export const ROOM_POLL_MS = 700;
+export const MAX_ACTIVE_ROOMS = 400;
 
 /** 去 0/O/1/I，避免念错、看错。 */
 export const ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";

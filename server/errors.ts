@@ -42,4 +42,6 @@ export const Errors = {
   alreadyScored: () => new AppError("ALREADY_SCORED", "这一项已经记过了。"),
   alreadyOpen: () => new AppError("ALREADY_OPEN", "这格已经揭开了。"),
   invalidCell: () => new AppError("INVALID_CELL", "格子对不上。"),
+  tooManyRooms: () => new AppError("TOO_MANY_ROOMS", "今晚局太多了，过几分钟再开一桌。"),
+  busy: () => new AppError("BUSY", "桌上信号挤了，再点一次。"),
 };
